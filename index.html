@@ -6,11 +6,13 @@
   <title>ANOMUS PRO | Hardware & Engineering Platform</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
-  
-  <!-- Firebase SDKs -->
+
+  <!-- Firebase SDKs (Upgraded to 11.4.0 for Firestore + App Check + AI Logic) -->
   <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getFirestore, collection, addDoc, deleteDoc, doc, updateDoc, increment, onSnapshot, query, orderBy } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.4.0/firebase-app.js";
+    import { getFirestore, collection, addDoc, deleteDoc, doc, updateDoc, increment, onSnapshot, query, orderBy } from "https://www.gstatic.com/firebasejs/11.4.0/firebase-firestore.js";
+    import { initializeAppCheck, ReCaptchaV3Provider } from "https://www.gstatic.com/firebasejs/11.4.0/firebase-app-check.js";
+    import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.com/firebasejs/11.4.0/firebase-ai.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyATUCQJiQS0Juo1U86eFj4pjuT_95iTUc",
@@ -20,11 +22,32 @@
     };
 
     let db;
+    let anomusChat = null;
+
     try {
       const app = initializeApp(firebaseConfig);
       db = getFirestore(app);
+
+      // Initialize App Check (Replace with your reCAPTCHA v3 Site Key)
+      initializeAppCheck(app, {
+        provider: new ReCaptchaV3Provider("6LcB0S8uAAAAAF9DS20SD8UbWL-Cp-MBJmD0ndng"),
+        isTokenAutoRefreshEnabled: true
+      });
+
+      // Initialize Anomus Robotics AI
+      const ai = getAI(app, { backend: new GoogleAIBackend() });
+      const anomusModel = getGenerativeModel(ai, {
+        model: "gemini-3.5-flash-lite",
+        systemInstruction: `
+          You are Anomus, the official specialized robotics AI unit for ANOMUS.PRO.
+          1. Identity: Always refer to yourself as Anomus. Speak in a precise, technical, helpful engineering tone.
+          2. Strict Topic Guardrail: You MUST ONLY answer questions related to robotics, robots, automation, actuators, sensors, circuitry, PCB design, IoT hardware, microcontrollers (Arduino, ESP32, Raspberry Pi, ROS), kinematics, or mechanical/robotic engineering.
+          3. Refusal Rule: If a user asks about anything unrelated to robotics or hardware engineering (e.g., cooking, movies, general homework, jokes, personal advice), refuse immediately with: "ERROR 403: Query outside robotics domain. Anomus processes robotics & hardware inquiries only." Do not answer the off-topic question.
+        `
+      });
+      anomusChat = anomusModel.startChat();
     } catch (e) {
-      console.error("Firebase init error:", e);
+      console.error("Firebase / AI init error:", e);
     }
 
     const PERMANENT_OWNER_CODE = "ACESS_OWNER_AP+ADMIN_UniQue";
@@ -33,6 +56,64 @@
     let selectedStarRating = 5;
     let unsubscribeReviews = null;
     let unsubscribeSuggestions = null;
+
+    // --- ANOMUS AI WIDGET LOGIC ---
+    window.toggleAnomusChat = function() {
+      const panel = document.getElementById('anomus-ai-panel');
+      panel.classList.toggle('hidden');
+      if (!panel.classList.contains('hidden')) {
+        document.getElementById('anomus-input').focus();
+      }
+    };
+
+    function appendAnomusMessage(sender, text, isError = false) {
+      const log = document.getElementById('anomus-log');
+      const wrapper = document.createElement('div');
+      wrapper.className = sender === 'User'
+        ? "bg-cyan-500/15 border border-cyan-500/30 rounded-xl p-2.5 ml-6 text-right"
+        : `bg-slate-950/90 border ${isError ? 'border-red-500/40 text-red-300' : 'border-slate-800 text-slate-200'} rounded-xl p-2.5 mr-4`;
+
+      const labelColor = sender === 'User' ? 'text-cyan-400' : (isError ? 'text-red-400' : 'text-emerald-400');
+      wrapper.innerHTML = `
+        <div class="text-[10px] font-mono ${labelColor} font-bold mb-1 uppercase">${escapeHtml(sender)}</div>
+        <div class="text-xs leading-relaxed whitespace-pre-wrap">${escapeHtml(text)}</div>
+      `;
+      log.appendChild(wrapper);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    window.sendToAnomus = async function(e) {
+      if (e) e.preventDefault();
+      const input = document.getElementById('anomus-input');
+      const sendBtn = document.getElementById('anomus-send');
+      const prompt = input.value.trim();
+      if (!prompt) return;
+
+      appendAnomusMessage('User', prompt);
+      input.value = '';
+      sendBtn.disabled = true;
+      sendBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+
+      if (!anomusChat) {
+        appendAnomusMessage('Anomus', 'SYSTEM OFFLINE: Check App Check / reCAPTCHA configuration.', true);
+        sendBtn.disabled = false;
+        sendBtn.innerHTML = '<i class="fa-solid fa-paper-plane"></i>';
+        return;
+      }
+
+      try {
+        const result = await anomusChat.sendMessage(prompt);
+        const reply = result.response.text();
+        const isRefusal = reply.includes('ERROR 403');
+        appendAnomusMessage('Anomus', reply, isRefusal);
+      } catch (err) {
+        console.error("Anomus AI error:", err);
+        appendAnomusMessage('Anomus', 'TRANSMISSION ERROR: Unable to reach robotics core. Verify App Check domain.', true);
+      } finally {
+        sendBtn.disabled = false;
+        sendBtn.innerHTML = '<i class="fa-solid fa-paper-plane"></i>';
+      }
+    };
 
     // --- PROFANITY / BAD WORD FILTER ---
     const BANNED_WORDS = [
@@ -52,10 +133,8 @@
         .replace(/0/g, 'o')
         .replace(/\$/g, 's')
         .replace(/3/g, 'e');
-
       const words = normalized.split(/[^a-z]+/).filter(Boolean);
       const squashed = normalized.replace(/[^a-z]/g, '');
-
       for (const bad of BANNED_WORDS) {
         if (words.includes(bad)) return true;
         if (bad.length >= 4 && squashed.includes(bad)) return true;
@@ -65,16 +144,16 @@
 
     // --- WHATS NEW POPUP ---
     function checkWhatsNew() {
-      const seen = localStorage.getItem('anomus_seen_v1.2');
+      const seen = localStorage.getItem('anomus_seen_v1.3');
       if (!seen) {
         document.getElementById('whats-new-modal').classList.remove('hidden');
       }
     }
 
     window.closeWhatsNew = function() {
-      localStorage.setItem('anomus_seen_v1.2', 'true');
+      localStorage.setItem('anomus_seen_v1.3', 'true');
       document.getElementById('whats-new-modal').classList.add('hidden');
-    }
+    };
 
     // --- AUTH MODAL LOGIC ---
     window.openAuthModal = function() {
@@ -86,11 +165,11 @@
       document.getElementById('auth-modal').classList.remove('hidden');
       document.getElementById('passcode-input').value = '';
       document.getElementById('auth-error').classList.add('hidden');
-    }
+    };
 
     window.closeAuthModal = function() {
       document.getElementById('auth-modal').classList.add('hidden');
-    }
+    };
 
     window.verifyPasscode = function() {
       const input = document.getElementById('passcode-input').value.trim();
@@ -101,7 +180,7 @@
       } else {
         document.getElementById('auth-error').classList.remove('hidden');
       }
-    }
+    };
 
     function updateRoleUI() {
       const roleBadge = document.getElementById('role-badge');
@@ -128,12 +207,12 @@
     window.openPublishModal = function() {
       if (!isOwnerLoggedIn) return;
       document.getElementById('publish-modal').classList.remove('hidden');
-    }
+    };
 
     window.closePublishModal = function() {
       document.getElementById('publish-modal').classList.add('hidden');
       document.getElementById('publish-form').reset();
-    }
+    };
 
     window.handlePublish = async function(e) {
       e.preventDefault();
@@ -157,7 +236,7 @@
       } catch (err) {
         alert("Error publishing project. Check Firestore write rules.");
       }
-    }
+    };
 
     window.deleteProject = async function(id) {
       if (!isOwnerLoggedIn || !db) return;
@@ -168,7 +247,7 @@
           alert("Error deleting project.");
         }
       }
-    }
+    };
 
     // --- LIKE / DISLIKE LOGIC ---
     window.voteProject = async function(projectId, type) {
@@ -186,13 +265,12 @@
       } catch (err) {
         alert("Error recording vote.");
       }
-    }
+    };
 
     // --- SUGGESTIONS BOX LOGIC ---
     window.submitSuggestion = async function(e) {
       e.preventDefault();
       if (!db) return;
-
       const nameInput = document.getElementById('suggestion-name').value.trim();
       const textInput = document.getElementById('suggestion-text').value.trim();
       const warningEl = document.getElementById('suggestion-warning');
@@ -220,12 +298,11 @@
         submitBtn.disabled = false;
         submitBtn.innerText = "SUBMIT SUGGESTION";
       }
-    }
+    };
 
     function loadSuggestions() {
       const listEl = document.getElementById('suggestions-list');
       if (!listEl || !db) return;
-
       const q = query(collection(db, "suggestions"), orderBy("createdAt", "desc"));
       if (unsubscribeSuggestions) unsubscribeSuggestions();
 
@@ -235,7 +312,6 @@
           listEl.innerHTML = '<p class="text-xs font-mono text-slate-500 text-center py-4">No suggestions yet. Be the first!</p>';
           return;
         }
-
         snapshot.forEach((docSnap) => {
           const s = docSnap.data();
           const dateStr = s.createdAt ? new Date(s.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '';
@@ -266,7 +342,7 @@
           btn.classList.add('text-slate-600');
         }
       });
-    }
+    };
 
     window.openReviewModal = function(projectId, projectTitle) {
       currentReviewProjectId = projectId;
@@ -281,14 +357,13 @@
       listEl.innerHTML = '<p class="text-xs font-mono text-slate-500 text-center py-4">Loading reviews...</p>';
 
       if (unsubscribeReviews) unsubscribeReviews();
-
       const reviewsRef = collection(db, "projects", projectId, "reviews");
       const q = query(reviewsRef, orderBy("createdAt", "desc"));
 
       unsubscribeReviews = onSnapshot(q, (snapshot) => {
         listEl.innerHTML = '';
         if (snapshot.empty) {
-          avgEl.innerHTML = '<span class="text-slate-400 text-xs font-mono">No ratings yet — be the first!</span>';
+          avgEl.innerHTML = '<span class="text-slate-400 text-xs font-mono">No ratings yet - be the first!</span>';
           listEl.innerHTML = '<p class="text-xs font-mono text-slate-500 text-center py-6">No reviews posted for this build yet.</p>';
           return;
         }
@@ -306,7 +381,6 @@
           ).join('');
 
           const dateStr = r.createdAt ? new Date(r.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-
           const item = document.createElement('div');
           item.className = "bg-slate-950/80 border border-slate-800/80 rounded-xl p-3.5";
           item.innerHTML = `
@@ -334,7 +408,7 @@
           <span class="text-xs font-mono text-slate-400">(${count} ${count === 1 ? 'review' : 'reviews'})</span>
         `;
       });
-    }
+    };
 
     window.closeReviewModal = function() {
       document.getElementById('review-modal').classList.add('hidden');
@@ -343,12 +417,11 @@
         unsubscribeReviews = null;
       }
       currentReviewProjectId = null;
-    }
+    };
 
     window.submitReview = async function(e) {
       e.preventDefault();
       if (!db || !currentReviewProjectId) return;
-
       const nameInput = document.getElementById('reviewer-name').value.trim();
       const commentInput = document.getElementById('reviewer-comment').value.trim();
       const warningEl = document.getElementById('profanity-warning');
@@ -378,7 +451,7 @@
         submitBtn.disabled = false;
         submitBtn.innerText = "POST REVIEW";
       }
-    }
+    };
 
     window.checkLiveInput = function() {
       const nameInput = document.getElementById('reviewer-name').value;
@@ -387,7 +460,7 @@
       if (!containsBadWord(nameInput) && !containsBadWord(commentInput)) {
         warningEl.classList.add('hidden');
       }
-    }
+    };
 
     window.checkSuggestionInput = function() {
       const nameInput = document.getElementById('suggestion-name').value;
@@ -396,7 +469,7 @@
       if (!containsBadWord(nameInput) && !containsBadWord(textInput)) {
         warningEl.classList.add('hidden');
       }
-    }
+    };
 
     function escapeHtml(str) {
       return String(str)
@@ -421,7 +494,7 @@
             emptyState.classList.remove('hidden');
             return;
           }
-          
+
           snapshot.forEach((docSnap) => {
             const data = docSnap.data();
             const projectId = docSnap.id;
@@ -450,7 +523,7 @@
                 <p class="text-xs text-slate-300 mb-6 leading-relaxed">${escapeHtml(data.description)}</p>
               </div>
               <div>
-                <!-- LIKE / DISLIKE BUTTONS -->
+                <!-- LIKE/DISLIKE BUTTONS -->
                 <div class="flex items-center gap-2 mb-3">
                   <button onclick="voteProject('${projectId}', 'like')" class="flex-1 py-1.5 px-3 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-xs font-mono transition-all flex items-center justify-center gap-1.5">
                     <i class="fa-solid fa-thumbs-up"></i> <span>${likesCount}</span>
@@ -495,12 +568,10 @@
       try {
         const hasVisited = sessionStorage.getItem('anomus_session_visited');
         let endpoint = 'https://api.countapi.xyz/get/anomuspro-platform/visits';
-
         if (!hasVisited) {
           endpoint = 'https://api.countapi.xyz/hit/anomuspro-platform/visits';
           sessionStorage.setItem('anomus_session_visited', 'true');
         }
-
         const response = await fetch(endpoint);
         const data = await response.json();
         counterEl.innerText = data.value.toLocaleString();
@@ -522,6 +593,7 @@
       trackVisitor();
     });
   </script>
+
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;800;900&family=Rajdhani:wght@500;600;700&display=swap');
     body { font-family: 'Rajdhani', sans-serif; background-color: #05070a; color: #e2e8f0; }
@@ -539,23 +611,21 @@
         <i class="fa-solid fa-rocket animate-bounce"></i>
         <span>RELEASE NOTES</span>
       </div>
-      <h3 class="font-orbitron font-extrabold text-white text-lg mb-4">What's New in v1.2 ?</h3>
-      
+      <h3 class="font-orbitron font-extrabold text-white text-lg mb-4">What's New in v1.3?</h3>
       <div class="space-y-3 mb-6 text-xs font-mono text-slate-300">
+        <div class="flex items-start gap-2.5 bg-slate-950/60 p-2.5 rounded-xl border border-slate-800">
+          <i class="fa-solid fa-robot text-cyan-400 mt-0.5"></i>
+          <span>Added Anomus Robotics AI Assistant</span>
+        </div>
         <div class="flex items-start gap-2.5 bg-slate-950/60 p-2.5 rounded-xl border border-slate-800">
           <i class="fa-solid fa-circle-check text-cyan-400 mt-0.5"></i>
           <span>Added like button for rating</span>
         </div>
         <div class="flex items-start gap-2.5 bg-slate-950/60 p-2.5 rounded-xl border border-slate-800">
           <i class="fa-solid fa-circle-check text-cyan-400 mt-0.5"></i>
-          <span>Suggestions box were added</span>
-        </div>
-        <div class="flex items-start gap-2.5 bg-slate-950/60 p-2.5 rounded-xl border border-slate-800">
-          <i class="fa-solid fa-circle-check text-cyan-400 mt-0.5"></i>
-          <span>Review rating by stars</span>
+          <span>Suggestions box & star reviews</span>
         </div>
       </div>
-
       <button onclick="closeWhatsNew()" class="w-full py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-orbitron font-bold text-xs transition-all shadow-lg shadow-cyan-500/20">
         UNDERSTOOD
       </button>
@@ -587,14 +657,14 @@
     </div>
   </header>
 
-  <!-- MAIN CONTAINER (LAYOUT WITH RIGHT SUGGESTION SIDEBAR) -->
+  <!-- MAIN CONTAINER -->
   <main class="max-w-7xl mx-auto px-4 py-10 flex-grow w-full">
     <div class="mb-10 text-center max-w-3xl mx-auto">
       <h1 class="font-orbitron text-3xl font-extrabold text-white mb-3">HARDWARE & ROBOTICS <span class="text-cyan-400">BLUEPRINTS</span></h1>
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-4 gap-8 items-start">
-      <!-- PROJECTS GRID (3 columns on large screens) -->
+      <!-- PROJECTS GRID -->
       <div id="projects-container" class="lg:col-span-3 grid grid-cols-1 md:grid-cols-2 gap-6">
         <div id="empty-state" class="col-span-full glass-card rounded-2xl p-12 text-center border-dashed border-slate-800">
           <h3 class="font-orbitron text-lg font-bold text-white mb-1">NO PUBLISHED BUILDS YET</h3>
@@ -609,22 +679,18 @@
         </div>
         <p class="text-[11px] text-slate-400 mb-4 leading-relaxed">Have an idea for a new robot or circuit? Drop your suggestion below for everyone to see!</p>
 
-        <!-- SUGGESTION FORM -->
         <form id="suggestion-form" onsubmit="submitSuggestion(event)" class="space-y-3 mb-5">
           <input type="text" id="suggestion-name" oninput="checkSuggestionInput()" required maxlength="30" placeholder="Your Name" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-white outline-none focus:border-cyan-500/50" />
           <textarea id="suggestion-text" oninput="checkSuggestionInput()" required rows="2" maxlength="250" placeholder="Suggest a project..." class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-white outline-none focus:border-cyan-500/50"></textarea>
-          
           <div id="suggestion-warning" class="hidden bg-red-500/15 border border-red-500/40 text-red-400 rounded-lg px-2.5 py-1.5 text-[10px] font-mono flex items-center gap-1.5">
             <i class="fa-solid fa-ban"></i>
             <span>Blocked: Remove inappropriate words.</span>
           </div>
-
           <button id="submit-suggestion-btn" type="submit" class="w-full py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-orbitron font-bold text-xs transition-all">
             SUBMIT SUGGESTION
           </button>
         </form>
 
-        <!-- LIVE SUGGESTIONS FEED -->
         <div class="border-t border-slate-800/80 pt-3">
           <span class="text-[10px] font-mono text-slate-500 uppercase tracking-wider block mb-2">GLOBAL FEED</span>
           <div id="suggestions-list" class="space-y-2.5 max-h-[350px] overflow-y-auto pr-1">
@@ -634,6 +700,42 @@
       </aside>
     </div>
   </main>
+
+  <!-- FLOATING ANOMUS ROBOTICS AI WIDGET -->
+  <div class="fixed bottom-5 right-5 z-50 flex flex-col items-end">
+    <!-- Chat Window -->
+    <div id="anomus-ai-panel" class="hidden mb-3 w-80 sm:w-96 glass-card rounded-2xl border border-cyan-500/40 shadow-2xl shadow-cyan-500/20 overflow-hidden bg-[#090d16]/95">
+      <div class="bg-slate-950/90 border-b border-slate-800 px-4 py-3 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span class="font-orbitron font-bold text-xs text-white tracking-wider">ANOMUS <span class="text-cyan-400">AI</span></span>
+        </div>
+        <button onclick="toggleAnomusChat()" class="text-slate-400 hover:text-white text-xs">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div id="anomus-log" class="h-72 overflow-y-auto p-3.5 space-y-2.5">
+        <div class="bg-slate-950/90 border border-slate-800 text-slate-200 rounded-xl p-2.5 mr-4">
+          <div class="text-[10px] font-mono text-emerald-400 font-bold mb-1 uppercase">ANOMUS</div>
+          <div class="text-xs leading-relaxed">SYSTEM ONLINE. Query parameters restricted to robotics, automation, circuitry, and hardware engineering.</div>
+        </div>
+      </div>
+
+      <form onsubmit="sendToAnomus(event)" class="p-3 border-t border-slate-800 bg-slate-950/80 flex gap-2">
+        <input id="anomus-input" type="text" placeholder="Ask a robotics question..." class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white outline-none focus:border-cyan-500" />
+        <button id="anomus-send" type="submit" class="px-3.5 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition-all">
+          <i class="fa-solid fa-paper-plane"></i>
+        </button>
+      </form>
+    </div>
+
+    <!-- Floating Trigger Button -->
+    <button onclick="toggleAnomusChat()" class="px-4 py-3 rounded-full bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-orbitron font-extrabold text-xs tracking-wider shadow-lg shadow-cyan-500/30 flex items-center gap-2 transition-transform hover:scale-105">
+      <i class="fa-solid fa-robot text-base"></i>
+      <span>ASK ANOMUS</span>
+    </button>
+  </div>
 
   <!-- FOOTER -->
   <footer class="border-t border-slate-800 bg-[#070b12]/80 backdrop-blur-md py-8 mt-12">
@@ -685,7 +787,6 @@
   <div id="review-modal" class="fixed inset-0 z-50 modal-backdrop hidden flex items-center justify-center p-4">
     <div class="glass-card rounded-2xl p-6 max-w-lg w-full border border-cyan-500/30 relative max-h-[90vh] flex flex-col">
       <button onclick="closeReviewModal()" class="absolute top-4 right-4 text-slate-400 hover:text-white text-base"><i class="fa-solid fa-xmark"></i></button>
-      
       <div class="mb-4 pr-6">
         <span class="text-[10px] font-mono text-cyan-400 uppercase tracking-wider">BUILD REVIEWS & FEEDBACK</span>
         <h3 id="review-project-title" class="font-orbitron font-bold text-white text-base mt-0.5">Project Title</h3>
@@ -703,15 +804,12 @@
             <button type="button" onclick="setRating(5)" class="text-amber-400 hover:scale-110 transition-transform"><i class="fa-solid fa-star"></i></button>
           </div>
         </div>
-
         <input type="text" id="reviewer-name" oninput="checkLiveInput()" required maxlength="30" placeholder="Your Name" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-white outline-none focus:border-cyan-500/50" />
         <textarea id="reviewer-comment" oninput="checkLiveInput()" required rows="2" maxlength="300" placeholder="Share your experience..." class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-white outline-none focus:border-cyan-500/50"></textarea>
-
         <div id="profanity-warning" class="hidden bg-red-500/15 border border-red-500/40 text-red-400 rounded-lg px-3 py-2 text-[11px] font-mono flex items-center gap-2">
           <i class="fa-solid fa-ban"></i>
           <span>Message blocked: Please remove inappropriate words.</span>
         </div>
-
         <button id="submit-review-btn" type="submit" class="w-full py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-orbitron font-bold text-xs transition-all">
           POST REVIEW
         </button>
