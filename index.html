@@ -348,6 +348,7 @@
 
     try {
       initializeAppCheck(app, {
+        self.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
         provider: new ReCaptchaEnterpriseProvider("6Lccpy8uAAAAAPOV0SsG1PZ_69gxd8S7Xx6xHT2L"),
         isTokenAutoRefreshEnabled: true
       });
