@@ -327,11 +327,13 @@
 
   <!-- FIREBASE CLOUD MODULE -->
   <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.4.0/firebase-app.js";
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
     import {
       getFirestore, collection, addDoc, deleteDoc, doc, setDoc, getDoc,
       updateDoc, increment, onSnapshot, query, orderBy
-    } from "https://www.gstatic.com/firebasejs/11.4.0/firebase-firestore.js";
+    } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+    import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app-check.js";
+    import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-ai.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyATUCQJiQS0Juo1U86eFj4pjuT_P95iTUc",
@@ -344,7 +346,30 @@
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
 
+    try {
+      initializeAppCheck(app, {
+        provider: new ReCaptchaEnterpriseProvider("6Lccpy8uAAAAAPOV0SsG1PZ_69gxd8S7Xx6xHT2L"),
+        isTokenAutoRefreshEnabled: true
+      });
+    } catch (e) {
+      console.warn("App Check init warning:", e);
+    }
+
     let anomusChat = null;
+    try {
+      const ai = getAI(app, { backend: new GoogleAIBackend() });
+      const anomusModel = getGenerativeModel(ai, {
+        model: "gemini-2.5-flash-lite",
+        systemInstruction: `You are Anomus, the official specialized robotics AI unit for ANOMUS.PRO.
+1. Identity: Always refer to yourself as Anomus. Speak in a precise, technical, helpful engineering tone.
+2. Strict Topic Guardrail: You MUST ONLY answer questions related to robotics, robots, automation, actuators, sensors, circuitry, PCB design, IoT hardware, microcontrollers (Arduino, ESP32, Raspberry Pi, ROS), kinematics, or mechanical/robotic engineering.
+3. Refusal Rule: If a user asks about anything unrelated to robotics or hardware engineering (e.g., cooking, movies, general homework, jokes, personal advice), refuse immediately with: "ERROR 403: Query outside robotics domain. Anomus processes robotics & hardware inquiries only." Do not answer the off-topic question.`
+      });
+      anomusChat = anomusModel.startChat();
+    } catch (e) {
+      console.error("Anomus AI init failed:", e);
+    }
+
     let unsubscribeReviews = null;
     let unsubscribeSuggestions = null;
     let unsubscribeProjects = null;
@@ -389,33 +414,6 @@
       }
     };
 
-    (async () => {
-      try {
-        const { initializeAppCheck, ReCaptchaEnterpriseProvider } = await import("https://www.gstatic.com/firebasejs/12.6.0/firebase-app-check.js");
-        initializeAppCheck(app, {
-          provider: new ReCaptchaEnterpriseProvider("6Lccpy8uAAAAAPoV0SsG1PZ_69gxd8S7Xx6xHT2L"),
-          isTokenAutoRefreshEnabled: true
-        });
-      } catch (e) {
-        console.warn("App Check init warning:", e);
-      }
-
-      try {
-        const { getAI, getGenerativeModel, GoogleAIBackend } = await import("https://www.gstatic.com/firebasejs/12.6.0/firebase-ai.js");
-        const ai = getAI(app, { backend: new GoogleAIBackend() });
-        const anomusModel = getGenerativeModel(ai, {
-          model: "gemini-2.5-flash-lite",
-          systemInstruction: `You are Anomus, the official specialized robotics AI unit for ANOMUS.PRO.
-1. Identity: Always refer to yourself as Anomus. Speak in a precise, technical, helpful engineering tone.
-2. Strict Topic Guardrail: You MUST ONLY answer questions related to robotics, robots, automation, actuators, sensors, circuitry, PCB design, IoT hardware, microcontrollers (Arduino, ESP32, Raspberry Pi, ROS), kinematics, or mechanical/robotic engineering.
-3. Refusal Rule: If a user asks about anything unrelated to robotics or hardware engineering (e.g., cooking, movies, general homework, jokes, personal advice), refuse immediately with: "ERROR 403: Query outside robotics domain. Anomus processes robotics & hardware inquiries only." Do not answer the off-topic question.`
-        });
-        anomusChat = anomusModel.startChat();
-      } catch (e) {
-        console.warn("Anomus AI init skipped:", e);
-      }
-    })();
-
     window.initCloudData = function() {
       loadProjects();
       loadSuggestions();
@@ -449,7 +447,7 @@
       sendBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
 
       if (!anomusChat) {
-        appendAnomusMessage("Anomus", "SYSTEM OFFLINE: Check App Check / Vertex AI configuration.", true);
+        appendAnomusMessage("Anomus", "SYSTEM OFFLINE: Check App Check / AI configuration.", true);
         sendBtn.disabled = false;
         sendBtn.innerHTML = '<i class="fa-solid fa-paper-plane"></i>';
         return;
@@ -460,7 +458,8 @@
         const reply = result.response.text();
         appendAnomusMessage("Anomus", reply, reply.includes("ERROR 403"));
       } catch (err) {
-        appendAnomusMessage("Anomus", "TRANSMISSION ERROR: Unable to reach robotics core.", true);
+        console.error("Anomus chat error:", err);
+        appendAnomusMessage("Anomus", "TRANSMISSION ERROR: " + (err.message || "Unable to reach robotics core."), true);
       } finally {
         sendBtn.disabled = false;
         sendBtn.innerHTML = '<i class="fa-solid fa-paper-plane"></i>';
