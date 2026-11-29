@@ -7,16 +7,15 @@
  <script src="https://cdn.tailwindcss.com"></script>
  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/
 all.min.css" />
+ <!-- Firebase SDKs (Upgraded to 11.4.0 for Firestore + App Check + AI Logic) -->
  <script type="module">
  import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
- import { getFirestore, collection, addDoc, deleteDoc, doc, updateDoc, increment, onSnapshot, query,
-orderBy } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
- import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://
-www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
- import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "https://www.gstatic.com/
+import { getFirestore, collection, addDoc, deleteDoc, doc, updateDoc, increment, onSnapshot,
+query, orderBy } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "https://www.gstatic.com/
 firebasejs/13.4.0/firebase-app-check.js";
- import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.com/firebasejs/
-13.4.0/firebase-ai.js";
+import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.com/
+firebasejs/13.4.0/firebase-ai.js";
  const firebaseConfig = {
  apiKey: "AIzaSyATUCQJiQS0Juo1U86eFj4pjuT_P95iTUc",
  authDomain: "anomus-pro.firebaseapp.com",
@@ -25,16 +24,17 @@ firebasejs/13.4.0/firebase-app-check.js";
  appId: "1:573201820218:web:b110e43cebf7a084c82303"
  };
  let db;
- let auth;
  let anomusChat = null;
  try {
  const app = initializeApp(firebaseConfig);
  db = getFirestore(app);
- auth = getAuth(app);
+ // Initialize App Check (Replace with your reCAPTCHA v3 Site Key)
  initializeAppCheck(app, {
- provider: new ReCaptchaEnterpriseProvider("6Lccpy8uAAAAAPoV0SsG1PZ_69gxd8S7Xx6xHT2L"),
+ provider: new
+ReCaptchaEnterpriseProvider("6Lccpy8uAAAAAPoV0SsG1PZ_69gxd8S7Xx6xHT2L"),
  isTokenAutoRefreshEnabled: true
  });
+ // Initialize Anomus Robotics AI
  const ai = getAI(app, { backend: new GoogleAIBackend() });
  const anomusModel = getGenerativeModel(ai, {
  model: "gemini-3.5-flash-lite",
@@ -43,29 +43,25 @@ firebasejs/13.4.0/firebase-app-check.js";
  1. Identity: Always refer to yourself as Anomus. Speak in a precise, technical, helpful
 engineering tone.
  2. Strict Topic Guardrail: You MUST ONLY answer questions related to robotics, robots,
-automation, actuators, sensors, circuitry, PCB design, IoT hardware, microcontrollers (Arduino, ESP32,
-Raspberry Pi, ROS), kinematics, or mechanical/robotic engineering.
- 3. Refusal Rule: If a user asks about anything unrelated to robotics or hardware engineering
-(e.g., cooking, movies, general homework, jokes, personal advice), refuse immediately with: "ERROR 403:
-Query outside robotics domain. Anomus processes robotics & hardware inquiries only." Do not answer the
-off-topic question.
+automation, actuators, sensors, circuitry, PCB design, IoT hardware, microcontrollers (Arduino,
+ESP32, Raspberry Pi, ROS), kinematics, or mechanical/robotic engineering.
+ 3. Refusal Rule: If a user asks about anything unrelated to robotics or hardware
+engineering (e.g., cooking, movies, general homework, jokes, personal advice), refuse
+immediately with: "ERROR 403: Query outside robotics domain. Anomus processes robotics &
+hardware inquiries only." Do not answer the off-topic question.
  `
  });
  anomusChat = anomusModel.startChat();
  } catch (e) {
  console.error("Firebase / AI init error:", e);
  }
+ const PERMANENT_OWNER_CODE = "ACESS_OWNER_AP+ADMIN_UniQue";
  let isOwnerLoggedIn = false;
  let currentReviewProjectId = null;
  let selectedStarRating = 5;
  let unsubscribeReviews = null;
  let unsubscribeSuggestions = null;
- if (auth) {
- onAuthStateChanged(auth, (user) => {
- isOwnerLoggedIn = !!user;
- updateRoleUI();
- });
- }
+ // --- ANOMUS AI WIDGET LOGIC ---
  window.toggleAnomusChat = function() {
  const panel = document.getElementById('anomus-ai-panel');
  panel.classList.toggle('hidden');
@@ -82,8 +78,8 @@ off-topic question.
 text-slate-200'} rounded-xl p-2.5 mr-4`;
  const labelColor = sender === 'User' ? 'text-cyan-400' : (isError ? 'text-red-400' : 'textemerald-400');
  wrapper.innerHTML = `
- <div class="text-[10px] font-mono ${labelColor} font-bold mb-1 uppercase">${escapeHtml(sender)}
-</div>
+ <div class="text-[10px] font-mono ${labelColor} font-bold mb-1 uppercase">$
+{escapeHtml(sender)}</div>
  <div class="text-xs leading-relaxed whitespace-pre-wrap">${escapeHtml(text)}</div>
  `;
  log.appendChild(wrapper);
@@ -100,8 +96,8 @@ text-slate-200'} rounded-xl p-2.5 mr-4`;
  sendBtn.disabled = true;
  sendBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
  if (!anomusChat) {
- appendAnomusMessage('Anomus', 'SYSTEM OFFLINE: Check App Check / reCAPTCHA configuration.',
-true);
+ appendAnomusMessage('Anomus', 'SYSTEM OFFLINE: Check App Check / reCAPTCHA
+configuration.', true);
  sendBtn.disabled = false;
  sendBtn.innerHTML = '<i class="fa-solid fa-paper-plane"></i>';
  return;
@@ -113,13 +109,14 @@ true);
  appendAnomusMessage('Anomus', reply, isRefusal);
  } catch (err) {
  console.error("Anomus AI error:", err);
- appendAnomusMessage('Anomus', 'TRANSMISSION ERROR: Unable to reach robotics core. Verify App
-Check domain.', true);
+ appendAnomusMessage('Anomus', 'TRANSMISSION ERROR: Unable to reach robotics
+core. Verify App Check domain.', true);
  } finally {
  sendBtn.disabled = false;
  sendBtn.innerHTML = '<i class="fa-solid fa-paper-plane"></i>';
  }
  };
+ // --- PROFANITY / BAD WORD FILTER ---
  const BANNED_WORDS = [
  "fuck", "shit", "bitch", "asshole", "bastard", "dick", "pussy",
  "cunt", "slut", "whore", "nigger", "nigga", "faggot", "retard",
@@ -144,6 +141,7 @@ Check domain.', true);
  }
  return false;
  }
+ // --- WHATS NEW POPUP ---
  function checkWhatsNew() {
  const seen = localStorage.getItem('anomus_seen_v1.3');
  if (!seen) {
@@ -154,39 +152,28 @@ Check domain.', true);
  localStorage.setItem('anomus_seen_v1.3', 'true');
  document.getElementById('whats-new-modal').classList.add('hidden');
  };
- window.openAuthModal = async function() {
- if (isOwnerLoggedIn && auth) {
- await signOut(auth);
+ // --- AUTH MODAL LOGIC ---
+ window.openAuthModal = function() {
+ if (isOwnerLoggedIn) {
+ isOwnerLoggedIn = false;
+ updateRoleUI();
  return;
  }
  document.getElementById('auth-modal').classList.remove('hidden');
- document.getElementById('owner-email-input').value = '';
  document.getElementById('passcode-input').value = '';
  document.getElementById('auth-error').classList.add('hidden');
- document.getElementById('owner-email-input').focus();
  };
  window.closeAuthModal = function() {
  document.getElementById('auth-modal').classList.add('hidden');
  };
- window.verifyOwnerLogin = async function(e) {
- if (e) e.preventDefault();
- if (!auth) return;
- const email = document.getElementById('owner-email-input').value.trim();
- const password = document.getElementById('passcode-input').value;
- const errorEl = document.getElementById('auth-error');
- const verifyBtn = document.getElementById('verify-login-btn');
- errorEl.classList.add('hidden');
- verifyBtn.disabled = true;
- verifyBtn.innerText = "VERIFYING...";
- try {
- await signInWithEmailAndPassword(auth, email, password);
+ window.verifyPasscode = function() {
+ const input = document.getElementById('passcode-input').value.trim();
+ if (input === PERMANENT_OWNER_CODE) {
+ isOwnerLoggedIn = true;
  closeAuthModal();
- } catch (err) {
- console.error("Login failed:", err);
- errorEl.classList.remove('hidden');
- } finally {
- verifyBtn.disabled = false;
- verifyBtn.innerText = "VERIFY";
+ updateRoleUI();
+ } else {
+ document.getElementById('auth-error').classList.remove('hidden');
  }
  };
  function updateRoleUI() {
@@ -194,25 +181,26 @@ Check domain.', true);
  const authBtn = document.getElementById('auth-btn');
  const publishBtn = document.getElementById('publish-btn');
  if (isOwnerLoggedIn) {
- roleBadge.className = "px-3 py-1 rounded-full text-xs font-mono bg-cyan-500/20 text-cyan-400
-border border-cyan-500/40 flex items-center gap-1.5";
- roleBadge.innerHTML = '<i class="fa-solid fa-user-check text-cyan-400"></i><span>OWNER MODE</
+ roleBadge.className = "px-3 py-1 rounded-full text-xs font-mono bg-cyan-500/20 textcyan-400 border border-cyan-500/40 flex items-center gap-1.5";
+ roleBadge.innerHTML = '<i class="fa-solid fa-user-check text-cyan-400"></
+i><span>OWNER MODE</span>';
+ authBtn.innerHTML = '<i class="fa-solid fa-right-from-bracket"></i><span>LOGOUT</
 span>';
- authBtn.innerHTML = '<i class="fa-solid fa-right-from-bracket"></i><span>LOGOUT</span>';
- authBtn.className = "px-3 py-1.5 rounded-lg text-xs font-orbitron font-bold bg-slate-900 textslate-400 hover:text-white border border-slate-800 transition-all flex items-center gap-1.5";
+ authBtn.className = "px-3 py-1.5 rounded-lg text-xs font-orbitron font-bold bgslate-900 text-slate-400 hover:text-white border border-slate-800 transition-all flex itemscenter gap-1.5";
  publishBtn.classList.remove('hidden');
  } else {
- roleBadge.className = "px-3 py-1 rounded-full text-xs font-mono bg-slate-800 text-slate-400
-border border-slate-700 flex items-center gap-1.5";
- roleBadge.innerHTML = '<i class="fa-solid fa-user-shield text-slate-400"></i><span>VIEWER
-MODE</span>';
+ roleBadge.className = "px-3 py-1 rounded-full text-xs font-mono bg-slate-800 textslate-400 border border-slate-700 flex items-center gap-1.5";
+ roleBadge.innerHTML = '<i class="fa-solid fa-user-shield text-slate-400"></
+i><span>VIEWER MODE</span>';
  authBtn.innerHTML = '<i class="fa-solid fa-lock"></i><span>OWNER LOGIN</span>';
- authBtn.className = "px-4 py-2 rounded-lg text-xs font-orbitron font-bold tracking-wider bgslate-800 hover:bg-slate-700 text-cyan-400 border border-cyan-500/30 transition-all flex items-center
-gap-2";
+ authBtn.className = "px-4 py-2 rounded-lg text-xs font-orbitron font-bold tracking-wider
+bg-slate-800 hover:bg-slate-700 text-cyan-400 border border-cyan-500/30 transition-all flex
+items-center gap-2";
  publishBtn.classList.add('hidden');
  }
  loadProjects();
  }
+ // --- PUBLISH MODAL LOGIC ---
  window.openPublishModal = function() {
  if (!isOwnerLoggedIn) return;
  document.getElementById('publish-modal').classList.remove('hidden');
@@ -223,7 +211,7 @@ gap-2";
  };
  window.handlePublish = async function(e) {
  e.preventDefault();
- if (!db || !isOwnerLoggedIn) return alert("Unauthorized or database not connected.");
+ if (!db) return alert("Database not connected.");
  const title = document.getElementById('build-title').value;
  const category = document.getElementById('build-category').value;
  const description = document.getElementById('build-description').value;
@@ -253,6 +241,7 @@ gap-2";
  }
  }
  };
+ // --- LIKE / DISLIKE LOGIC ---
  window.voteProject = async function(projectId, type) {
  if (!db) return;
  const voterKey = `voted_${projectId}`;
@@ -269,6 +258,7 @@ gap-2";
  alert("Error recording vote.");
  }
  };
+ // --- SUGGESTIONS BOX LOGIC ---
  window.submitSuggestion = async function(e) {
  e.preventDefault();
  if (!db) return;
@@ -326,6 +316,7 @@ suggestions yet. Be the first!</p>';
  });
  });
  }
+ // --- REVIEWS & COMMENTS MODAL ---
  window.setRating = function(stars) {
  selectedStarRating = stars;
  const starBtns = document.querySelectorAll('#star-selector button');
@@ -356,10 +347,10 @@ reviews...</p>';
  unsubscribeReviews = onSnapshot(q, (snapshot) => {
  listEl.innerHTML = '';
  if (snapshot.empty) {
- avgEl.innerHTML = '<span class="text-slate-400 text-xs font-mono">No ratings yet - be the
-first!</span>';
- listEl.innerHTML = '<p class="text-xs font-mono text-slate-500 text-center py-6">No reviews
-posted for this build yet.</p>';
+ avgEl.innerHTML = '<span class="text-slate-400 text-xs font-mono">No ratings yet - be
+the first!</span>';
+ listEl.innerHTML = '<p class="text-xs font-mono text-slate-500 text-center py-6">No
+reviews posted for this build yet.</p>';
  return;
  }
  let totalStars = 0;
@@ -378,11 +369,12 @@ posted for this build yet.</p>';
  item.innerHTML = `
  <div class="flex items-center justify-between mb-1.5">
  <div class="flex items-center gap-2">
- <div class="w-6 h-6 rounded-full bg-cyan-500/20 border border-cyan-500/40 flex itemscenter justify-center text-[11px] font-orbitron font-bold text-cyan-400">
+ <div class="w-6 h-6 rounded-full bg-cyan-500/20 border border-cyan-500/40 flex
+items-center justify-center text-[11px] font-orbitron font-bold text-cyan-400">
  ${escapeHtml(r.name || 'A').charAt(0).toUpperCase()}
  </div>
- <span class="text-xs font-bold text-white">${escapeHtml(r.name || 'Anonymous Maker')}</
-span>
+ <span class="text-xs font-bold text-white">${escapeHtml(r.name || 'Anonymous
+Maker')}</span>
  </div>
  <span class="text-[10px] font-mono text-slate-500">${dateStr}</span>
  </div>
@@ -463,6 +455,7 @@ span>
  .replace(/>/g, "&gt;")
  .replace(/"/g, "&quot;");
  }
+ // --- LOAD PROJECTS & LIKES ---
  async function loadProjects() {
  const container = document.getElementById('projects-container');
  const emptyState = document.getElementById('empty-state');
@@ -483,49 +476,53 @@ span>
  const likesCount = data.likes || 0;
  const dislikesCount = data.dislikes || 0;
  const card = document.createElement('div');
- card.className = "glass-card rounded-2xl p-6 flex flex-col justify-between border borderslate-800 hover:border-cyan-500/40 transition-all";
+ card.className = "glass-card rounded-2xl p-6 flex flex-col justify-between border
+border-slate-800 hover:border-cyan-500/40 transition-all";
  card.innerHTML = `
  <div>
  <div class="flex justify-between items-start mb-3">
- <span class="px-2.5 py-1 rounded-md text-[10px] font-mono font-bold bg-cyan-500/10
-text-cyan-400 border border-cyan-500/20">${escapeHtml(data.category)}</span>
+ <span class="px-2.5 py-1 rounded-md text-[10px] font-mono font-bold bgcyan-500/10 text-cyan-400 border border-cyan-500/20">${escapeHtml(data.category)}</
+span>
  <div class="flex items-center gap-2">
  <span id="rating-badge-${projectId}" class="px-2 py-0.5 rounded-md text-[11px]
-font-mono bg-amber-500/10 text-amber-400 border border-amber-500/20 flex items-center gap-1">
+font-mono bg-amber-500/10 text-amber-400 border border-amber-500/20 flex items-center
+gap-1">
  <i class="fa-solid fa-star text-[10px]"></i> <span>New</span>
  </span>
  ${isOwnerLoggedIn ? `
- <button onclick="deleteProject('${projectId}')" title="Delete Build" class="textxs text-red-400 hover:text-red-300 bg-red-500/10 hover:bg-red-500/20 px-2 py-0.5 rounded border borderred-500/30 transition-all">
+ <button onclick="deleteProject('${projectId}')" title="Delete Build" class="text-xs
+text-red-400 hover:text-red-300 bg-red-500/10 hover:bg-red-500/20 px-2 py-0.5 rounded
+border border-red-500/30 transition-all">
  <i class="fa-solid fa-trash"></i>
  </button>
  ` : ''}
  </div>
  </div>
  <h3 class="font-orbitron font-bold text-base text-white mb-2">${safeTitle}</h3>
- <p class="text-xs text-slate-300 mb-6 leading-relaxed">${escapeHtml(data.description)}
-</p>
+ <p class="text-xs text-slate-300 mb-6 leading-relaxed">$
+{escapeHtml(data.description)}</p>
  </div>
  <div>
+ <!-- LIKE/DISLIKE BUTTONS -->
  <div class="flex items-center gap-2 mb-3">
  <button onclick="voteProject('${projectId}', 'like')" class="flex-1 py-1.5 px-3
-rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30
-text-xs font-mono transition-all flex items-center justify-center gap-1.5">
+rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border borderemerald-500/30 text-xs font-mono transition-all flex items-center justify-center gap-1.5">
  <i class="fa-solid fa-thumbs-up"></i> <span>${likesCount}</span>
  </button>
  <button onclick="voteProject('${projectId}', 'dislike')" class="flex-1 py-1.5 px-3
-rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 text-xs fontmono transition-all flex items-center justify-center gap-1.5">
+rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30
+text-xs font-mono transition-all flex items-center justify-center gap-1.5">
  <i class="fa-solid fa-thumbs-down"></i> <span>${dislikesCount}</span>
  </button>
  </div>
- <div class="pt-3 border-t border-slate-800/80 flex items-center justify-between gap-2">
- <button onclick="openReviewModal('${projectId}', '${safeTitle.replace(/'/g, "\
-\'")}')" class="px-3 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border
-border-amber-500/30 text-xs font-mono transition-all flex items-center gap-1.5">
+ <div class="pt-3 border-t border-slate-800/80 flex items-center justify-between
+gap-2">
+ <button onclick="openReviewModal('${projectId}', '${safeTitle.replace(/'/g, "\\'")}')"
+class="px-3 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400
+border border-amber-500/30 text-xs font-mono transition-all flex items-center gap-1.5">
  <i class="fa-solid fa-star"></i> REVIEWS
  </button>
- <a href="${data.pdfUrl}" target="_blank" class="px-3 py-1.5 rounded-lg bg-cyan-500/20
-hover:bg-cyan-500/30 text-cyan-400 border border-cyan-500/40 text-xs font-mono transition-all flex
-items-center gap-1">
+ <a href="${data.pdfUrl}" target="_blank" class="px-3 py-1.5 rounded-lg bgcyan-500/20 hover:bg-cyan-500/30 text-cyan-400 border border-cyan-500/40 text-xs fontmono transition-all flex items-center gap-1">
  <i class="fa-solid fa-file-pdf"></i> VIEW PDF
  </a>
  </div>
@@ -536,7 +533,8 @@ items-center gap-1">
  const badge = document.getElementById(`rating-badge-${projectId}`);
  if (!badge) return;
  if (revSnap.empty) {
- badge.innerHTML = `<i class="fa-solid fa-star text-[10px]"></i> <span>Rate</span>`;
+ badge.innerHTML = `<i class="fa-solid fa-star text-[10px]"></i> <span>Rate</
+span>`;
  return;
  }
  let sum = 0;
@@ -591,42 +589,47 @@ rgba(6, 182, 212, 0.15); }
  </style>
 </head>
 <body class="min-h-screen flex flex-col justify-between">
- <div id="whats-new-modal" class="fixed inset-0 z-50 modal-backdrop hidden flex items-center justifycenter p-4">
- <div class="glass-card rounded-2xl p-6 max-w-md w-full border border-cyan-500/40 relative
-shadow-2xl shadow-cyan-500/20">
+ <!-- WHATS NEW POPUP -->
+ <div id="whats-new-modal" class="fixed inset-0 z-50 modal-backdrop hidden flex itemscenter justify-center p-4">
+ <div class="glass-card rounded-2xl p-6 max-w-md w-full border border-cyan-500/40
+relative shadow-2xl shadow-cyan-500/20">
  <div class="flex items-center gap-2 mb-2 text-cyan-400 font-mono text-xs">
  <i class="fa-solid fa-rocket animate-bounce"></i>
  <span>RELEASE NOTES</span>
  </div>
- <h3 class="font-orbitron font-extrabold text-white text-lg mb-4">What's New in v1.3?</h3>
+ <h3 class="font-orbitron font-extrabold text-white text-lg mb-4">What's New in v1.3?</
+h3>
  <div class="space-y-3 mb-6 text-xs font-mono text-slate-300">
- <div class="flex items-start gap-2.5 bg-slate-950/60 p-2.5 rounded-xl border border-slate-800">
+ <div class="flex items-start gap-2.5 bg-slate-950/60 p-2.5 rounded-xl border borderslate-800">
  <i class="fa-solid fa-robot text-cyan-400 mt-0.5"></i>
  <span>Added Anomus Robotics AI Assistant</span>
  </div>
- <div class="flex items-start gap-2.5 bg-slate-950/60 p-2.5 rounded-xl border border-slate-800">
+ <div class="flex items-start gap-2.5 bg-slate-950/60 p-2.5 rounded-xl border borderslate-800">
  <i class="fa-solid fa-circle-check text-cyan-400 mt-0.5"></i>
  <span>Added like button for rating</span>
  </div>
- <div class="flex items-start gap-2.5 bg-slate-950/60 p-2.5 rounded-xl border border-slate-800">
+ <div class="flex items-start gap-2.5 bg-slate-950/60 p-2.5 rounded-xl border borderslate-800">
  <i class="fa-solid fa-circle-check text-cyan-400 mt-0.5"></i>
  <span>Suggestions box & star reviews</span>
  </div>
  </div>
- <button onclick="closeWhatsNew()" class="w-full py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400
-text-slate-950 font-orbitron font-bold text-xs transition-all shadow-lg shadow-cyan-500/20">
+ <button onclick="closeWhatsNew()" class="w-full py-2.5 rounded-xl bg-cyan-500
+hover:bg-cyan-400 text-slate-950 font-orbitron font-bold text-xs transition-all shadow-lg
+shadow-cyan-500/20">
  UNDERSTOOD
  </button>
  </div>
  </div>
- <header class="border-b border-slate-800 bg-[#070b12]/80 backdrop-blur-md sticky top-0 z-40">
+ <!-- NAVBAR -->
+ <header class="border-b border-slate-800 bg-[#070b12]/80 backdrop-blur-md sticky top-0
+z-40">
  <div class="max-w-7xl mx-auto px-4 h-20 flex items-center justify-between">
  <div class="flex items-center gap-3">
  <span class="font-orbitron text-lg font-black tracking-wider text-white">ANOMUS<span
 class="text-cyan-400">.PRO</span></span>
  </div>
- <div class="flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-mono bg-cyan-500/10
-text-cyan-400 border border-cyan-500/30 shadow-lg shadow-cyan-500/10">
+ <!-- VISITOR COUNT BADGE -->
+ <div class="flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-mono bgcyan-500/10 text-cyan-400 border border-cyan-500/30 shadow-lg shadow-cyan-500/10">
  <i class="fa-solid fa-eye text-cyan-400 animate-pulse"></i>
  <span>VIEWS: <strong id="visitor-count" class="text-white">...</strong></span>
  </div>
@@ -634,61 +637,74 @@ text-cyan-400 border border-cyan-500/30 shadow-lg shadow-cyan-500/10">
  <div id="role-badge" class="hidden sm:flex px-3 py-1 rounded-full text-xs font-mono bgslate-800 text-slate-400 border border-slate-700 items-center gap-1.5">
  <i class="fa-solid fa-user-shield"></i><span>VIEWER MODE</span>
  </div>
- <button id="auth-btn" onclick="openAuthModal()" class="px-4 py-2 rounded-lg text-xs font-
-orbitron font-bold bg-slate-800 text-cyan-400 border border-cyan-500/30 flex items-center gap-2">
+ <button id="auth-btn" onclick="openAuthModal()" class="px-4 py-2 rounded-lg text-xs
+font-orbitron font-bold bg-slate-800 text-cyan-400 border border-cyan-500/30 flex itemscenter gap-2">
  <i class="fa-solid fa-lock"></i><span>OWNER LOGIN</span>
  </button>
- <button id="publish-btn" onclick="openPublishModal()" class="hidden px-4 py-2 rounded-lg textxs font-orbitron font-bold bg-cyan-500 text-slate-950">PUBLISH BUILD</button>
+ <button id="publish-btn" onclick="openPublishModal()" class="hidden px-4 py-2
+rounded-lg text-xs font-orbitron font-bold bg-cyan-500 text-slate-950">PUBLISH BUILD</
+button>
  </div>
  </div>
  </header>
+ <!-- MAIN CONTAINER -->
  <main class="max-w-7xl mx-auto px-4 py-10 flex-grow w-full">
  <div class="mb-10 text-center max-w-3xl mx-auto">
- <h1 class="font-orbitron text-3xl font-extrabold text-white mb-3">HARDWARE & ROBOTICS <span
-class="text-cyan-400">BLUEPRINTS</span></h1>
+ <h1 class="font-orbitron text-3xl font-extrabold text-white mb-3">HARDWARE &
+ROBOTICS <span class="text-cyan-400">BLUEPRINTS</span></h1>
  </div>
  <div class="grid grid-cols-1 lg:grid-cols-4 gap-8 items-start">
+ <!-- PROJECTS GRID -->
  <div id="projects-container" class="lg:col-span-3 grid grid-cols-1 md:grid-cols-2 gap-6">
- <div id="empty-state" class="col-span-full glass-card rounded-2xl p-12 text-center borderdashed border-slate-800">
- <h3 class="font-orbitron text-lg font-bold text-white mb-1">NO PUBLISHED BUILDS YET</h3>
+ <div id="empty-state" class="col-span-full glass-card rounded-2xl p-12 text-center
+border-dashed border-slate-800">
+ <h3 class="font-orbitron text-lg font-bold text-white mb-1">NO PUBLISHED BUILDS
+YET</h3>
  </div>
  </div>
- <aside class="lg:col-span-1 glass-card rounded-2xl p-5 border border-cyan-500/30 sticky top-28">
+ <!-- RIGHT SIDEBAR: SUGGESTIONS BOX -->
+ <aside class="lg:col-span-1 glass-card rounded-2xl p-5 border border-cyan-500/30 sticky
+top-28">
  <div class="flex items-center gap-2 mb-3">
  <i class="fa-solid fa-lightbulb text-cyan-400 text-xs"></i>
- <h3 class="font-orbitron font-bold text-white text-xs uppercase tracking-wider">PROJECT
-SUGGESTIONS</h3>
+ <h3 class="font-orbitron font-bold text-white text-xs uppercase trackingwider">PROJECT SUGGESTIONS</h3>
  </div>
- <p class="text-[11px] text-slate-400 mb-4 leading-relaxed">Have an idea for a new robot or
-circuit? Drop your suggestion below for everyone to see!</p>
- <form id="suggestion-form" onsubmit="submitSuggestion(event)" class="space-y-3 mb-5">
+ <p class="text-[11px] text-slate-400 mb-4 leading-relaxed">Have an idea for a new robot
+or circuit? Drop your suggestion below for everyone to see!</p>
+ <form id="suggestion-form" onsubmit="submitSuggestion(event)" class="space-y-3
+mb-5">
  <input type="text" id="suggestion-name" oninput="checkSuggestionInput()" required
-maxlength="30" placeholder="Your Name" class="w-full bg-slate-950 border border-slate-800 rounded-lg
-p-2.5 text-xs text-white outline-none focus:border-cyan-500/50" />
+maxlength="30" placeholder="Your Name" class="w-full bg-slate-950 border border-slate-800
+rounded-lg p-2.5 text-xs text-white outline-none focus:border-cyan-500/50" />
  <textarea id="suggestion-text" oninput="checkSuggestionInput()" required rows="2"
-maxlength="250" placeholder="Suggest a project..." class="w-full bg-slate-950 border border-slate-800
-rounded-lg p-2.5 text-xs text-white outline-none focus:border-cyan-500/50"></textarea>
- <div id="suggestion-warning" class="hidden bg-red-500/15 border border-red-500/40 textred-400 rounded-lg px-2.5 py-1.5 text-[10px] font-mono flex items-center gap-1.5">
+maxlength="250" placeholder="Suggest a project..." class="w-full bg-slate-950 border borderslate-800 rounded-lg p-2.5 text-xs text-white outline-none focus:border-cyan-500/50"></
+textarea>
+ <div id="suggestion-warning" class="hidden bg-red-500/15 border border-red-500/40
+text-red-400 rounded-lg px-2.5 py-1.5 text-[10px] font-mono flex items-center gap-1.5">
  <i class="fa-solid fa-ban"></i>
  <span>Blocked: Remove inappropriate words.</span>
  </div>
- <button id="submit-suggestion-btn" type="submit" class="w-full py-2 rounded-lg bg-cyan-500
-hover:bg-cyan-400 text-slate-950 font-orbitron font-bold text-xs transition-all">
+ <button id="submit-suggestion-btn" type="submit" class="w-full py-2 rounded-lg bgcyan-500 hover:bg-cyan-400 text-slate-950 font-orbitron font-bold text-xs transition-all">
  SUBMIT SUGGESTION
  </button>
  </form>
  <div class="border-t border-slate-800/80 pt-3">
- <span class="text-[10px] font-mono text-slate-500 uppercase tracking-wider block mb-2">GLOBAL
-FEED</span>
+ <span class="text-[10px] font-mono text-slate-500 uppercase tracking-wider block
+mb-2">GLOBAL FEED</span>
  <div id="suggestions-list" class="space-y-2.5 max-h-[350px] overflow-y-auto pr-1">
- <p class="text-xs font-mono text-slate-500 text-center py-4">Loading suggestions...</p>
+ <p class="text-xs font-mono text-slate-500 text-center py-4">Loading suggestions...</
+p>
  </div>
  </div>
  </aside>
  </div>
  </main>
+ <!-- FLOATING ANOMUS ROBOTICS AI WIDGET -->
  <div class="fixed bottom-5 right-5 z-50 flex flex-col items-end">
- <div id="anomus-ai-panel" class="hidden mb-3 w-80 sm:w-96 glass-card rounded-2xl border bordercyan-500/40 shadow-2xl shadow-cyan-500/20 overflow-hidden bg-[#090d16]/95">
+ <!-- Chat Window -->
+ <div id="anomus-ai-panel" class="hidden mb-3 w-80 sm:w-96 glass-card rounded-2xl
+border border-cyan-500/40 shadow-2xl shadow-cyan-500/20 overflow-hidden bg-[#090d16]/
+95">
  <div class="bg-slate-950/90 border-b border-slate-800 px-4 py-3 flex items-center justifybetween">
  <div class="flex items-center gap-2">
  <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
@@ -700,97 +716,109 @@ class="text-cyan-400">AI</span></span>
  </button>
  </div>
  <div id="anomus-log" class="h-72 overflow-y-auto p-3.5 space-y-2.5">
- <div class="bg-slate-950/90 border border-slate-800 text-slate-200 rounded-xl p-2.5 mr-4">
- <div class="text-[10px] font-mono text-emerald-400 font-bold mb-1 uppercase">ANOMUS</div>
- <div class="text-xs leading-relaxed">SYSTEM ONLINE. Query parameters restricted to robotics,
-automation, circuitry, and hardware engineering.</div>
+ <div class="bg-slate-950/90 border border-slate-800 text-slate-200 rounded-xl p-2.5
+mr-4">
+ <div class="text-[10px] font-mono text-emerald-400 font-bold mb-1
+uppercase">ANOMUS</div>
+ <div class="text-xs leading-relaxed">SYSTEM ONLINE. Query parameters restricted to
+robotics, automation, circuitry, and hardware engineering.</div>
  </div>
  </div>
- <form onsubmit="sendToAnomus(event)" class="p-3 border-t border-slate-800 bg-slate-950/80 flex
-gap-2">
- <input id="anomus-input" type="text" placeholder="Ask a robotics question..." class="flex-1 bgslate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white outline-none focus:bordercyan-500" />
- <button id="anomus-send" type="submit" class="px-3.5 py-2 rounded-lg bg-cyan-500 hover:bgcyan-400 text-slate-950 font-bold text-xs transition-all">
+ <form onsubmit="sendToAnomus(event)" class="p-3 border-t border-slate-800 bgslate-950/80 flex gap-2">
+ <input id="anomus-input" type="text" placeholder="Ask a robotics question..."
+class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white
+outline-none focus:border-cyan-500" />
+ <button id="anomus-send" type="submit" class="px-3.5 py-2 rounded-lg bg-cyan-500
+hover:bg-cyan-400 text-slate-950 font-bold text-xs transition-all">
  <i class="fa-solid fa-paper-plane"></i>
  </button>
  </form>
  </div>
- <button onclick="toggleAnomusChat()" class="px-4 py-3 rounded-full bg-cyan-500 hover:bg-cyan-400
-text-slate-950 font-orbitron font-extrabold text-xs tracking-wider shadow-lg shadow-cyan-500/30 flex
-items-center gap-2 transition-transform hover:scale-105">
+ <!-- Floating Trigger Button -->
+ <button onclick="toggleAnomusChat()" class="px-4 py-3 rounded-full bg-cyan-500
+hover:bg-cyan-400 text-slate-950 font-orbitron font-extrabold text-xs tracking-wider shadowlg shadow-cyan-500/30 flex items-center gap-2 transition-transform hover:scale-105">
  <i class="fa-solid fa-robot text-base"></i>
  <span>ASK ANOMUS</span>
  </button>
  </div>
+ <!-- FOOTER -->
  <footer class="border-t border-slate-800 bg-[#070b12]/80 backdrop-blur-md py-8 mt-12">
- <div class="max-w-7xl mx-auto px-4 flex flex-col md:flex-row items-center justify-between gap-6
-text-center md:text-left">
+ <div class="max-w-7xl mx-auto px-4 flex flex-col md:flex-row items-center justify-between
+gap-6 text-center md:text-left">
  <div class="flex items-center gap-4">
- <img src="Anomus Pro.png" alt="ANOMUS PRO Logo" class="h-16 w-auto object-contain rounded-lg
-border border-cyan-500/30 shadow-lg shadow-cyan-500/10" />
+ <img src="Anomus Pro.png" alt="ANOMUS PRO Logo" class="h-16 w-auto objectcontain rounded-lg border border-cyan-500/30 shadow-lg shadow-cyan-500/10" />
  <div>
  <h4 class="font-orbitron text-sm font-bold text-white">ANOMUS<span class="textcyan-400">.PRO</span></h4>
- <p class="text-xs font-mono text-slate-500">ANOMUS PRO &copy; 2026. ALL RIGHTS RESERVED.</p>
+ <p class="text-xs font-mono text-slate-500">ANOMUS PRO &copy; 2026. ALL RIGHTS
+RESERVED.</p>
  </div>
  </div>
- <a href="https://www.youtube.com/@anomuspro" target="_blank" rel="noopener noreferrer"
-class="px-5 py-2.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30
-text-xs font-orbitron font-bold transition-all flex items-center gap-2.5 shadow-lg shadow-red-500/10">
+ <a href="https://www.youtube.com/@anomuspro" target="_blank" rel="noopener
+noreferrer" class="px-5 py-2.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 
+border border-red-500/30 text-xs font-orbitron font-bold transition-all flex items-center gap-2.5
+shadow-lg shadow-red-500/10">
  <i class="fa-brands fa-youtube text-base"></i> FOLLOW US ON YOUTUBE
  </a>
  </div>
  </footer>
- <div id="auth-modal" class="fixed inset-0 z-50 modal-backdrop hidden flex items-center justify-center
-p-4">
- <div class="glass-card rounded-2xl p-6 max-w-md w-full border border-cyan-500/30 relative">
- <button onclick="closeAuthModal()" class="absolute top-4 right-4 text-slate-400 hover:text-white
-text-sm"><i class="fa-solid fa-xmark"></i></button>
- <h3 class="font-orbitron font-bold text-white text-sm mb-4">OWNER ACCESS VERIFICATION</h3>
- <form onsubmit="verifyOwnerLogin(event)" class="space-y-3">
- <input type="email" id="owner-email-input" required placeholder="Enter owner email" class="wfull bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs text-white outline-none focus:bordercyan-500/50" />
- <input type="password" id="passcode-input" required placeholder="Enter owner password"
-class="w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs text-white outline-none
-focus:border-cyan-500/50" />
- <p id="auth-error" class="text-red-400 text-[11px] font-mono hidden">Invalid owner email or
-password.</p>
- <button id="verify-login-btn" type="submit" class="w-full py-2.5 rounded-lg bg-cyan-500
-hover:bg-cyan-400 text-slate-950 font-orbitron font-bold text-xs transition-all">VERIFY</button>
- </form>
+ <!-- AUTH MODAL -->
+ <div id="auth-modal" class="fixed inset-0 z-50 modal-backdrop hidden flex items-center
+justify-center p-4">
+ <div class="glass-card rounded-2xl p-6 max-w-md w-full border border-cyan-500/30
+relative">
+ <button onclick="closeAuthModal()" class="absolute top-4 right-4 text-slate-400
+hover:text-white text-sm"><i class="fa-solid fa-xmark"></i></button>
+ <h3 class="font-orbitron font-bold text-white text-sm mb-4">OWNER ACCESS
+VERIFICATION</h3>
+ <input type="password" id="passcode-input" placeholder="Enter owner passcode"
+class="w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs text-white mb-2
+outline-none focus:border-cyan-500/50" />
+ <p id="auth-error" class="text-red-400 text-[11px] font-mono hidden mb-3">Invalid
+passcode.</p>
+ <button onclick="verifyPasscode()" class="w-full py-2.5 rounded-lg bg-cyan-500 hover:bgcyan-400 text-slate-950 font-orbitron font-bold text-xs transition-all">VERIFY</button>
  </div>
  </div>
- <div id="publish-modal" class="fixed inset-0 z-50 modal-backdrop hidden flex items-center justifycenter p-4">
- <div class="glass-card rounded-2xl p-6 max-w-xl w-full border border-cyan-500/30 relative">
- <button onclick="closePublishModal()" class="absolute top-4 right-4 text-slate-400 hover:textwhite text-sm"><i class="fa-solid fa-xmark"></i></button>
- <h3 class="font-orbitron font-bold text-white text-base mb-6">PUBLISH HARDWARE BUILD</h3>
+ <!-- PUBLISH MODAL -->
+ <div id="publish-modal" class="fixed inset-0 z-50 modal-backdrop hidden flex items-center
+justify-center p-4">
+ <div class="glass-card rounded-2xl p-6 max-w-xl w-full border border-cyan-500/30
+relative">
+ <button onclick="closePublishModal()" class="absolute top-4 right-4 text-slate-400
+hover:text-white text-sm"><i class="fa-solid fa-xmark"></i></button>
+ <h3 class="font-orbitron font-bold text-white text-base mb-6">PUBLISH HARDWARE
+BUILD</h3>
  <form id="publish-form" onsubmit="handlePublish(event)" class="space-y-4">
  <input type="text" id="build-title" required placeholder="Build Title" class="w-full bgslate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-white outline-none" />
- <select id="build-category" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5
-text-xs text-slate-300 outline-none">
+ <select id="build-category" class="w-full bg-slate-950 border border-slate-800 roundedlg p-2.5 text-xs text-slate-300 outline-none">
  <option value="ROBOTICS">ROBOTICS</option>
  <option value="CIRCUITRY">CIRCUITRY</option>
  <option value="IOT">IOT HARDWARE</option>
  </select>
- <textarea id="build-description" required rows="3" placeholder="Description..." class="w-full
-bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-white outline-none"></textarea>
- <input type="url" id="build-pdf-url" required placeholder="Public PDF Link (e.g., Google Drive
-share link)" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-white
-outline-none" />
- <button type="submit" class="w-full py-2.5 rounded-lg bg-cyan-500 text-slate-950 font-orbitron
-font-bold text-xs">PUBLISH TO CLOUD</button>
+ <textarea id="build-description" required rows="3" placeholder="Description..."
+class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-white outlinenone"></textarea>
+ <input type="url" id="build-pdf-url" required placeholder="Public PDF Link (e.g., Google
+Drive share link)" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs
+text-white outline-none" />
+ <button type="submit" class="w-full py-2.5 rounded-lg bg-cyan-500 text-slate-950 fontorbitron font-bold text-xs">PUBLISH TO CLOUD</button>
  </form>
  </div>
  </div>
- <div id="review-modal" class="fixed inset-0 z-50 modal-backdrop hidden flex items-center justifycenter p-4">
- <div class="glass-card rounded-2xl p-6 max-w-lg w-full border border-cyan-500/30 relative max-h-
-[90vh] flex flex-col">
- <button onclick="closeReviewModal()" class="absolute top-4 right-4 text-slate-400 hover:textwhite text-base"><i class="fa-solid fa-xmark"></i></button>
+ <!-- REVIEWS MODAL -->
+ <div id="review-modal" class="fixed inset-0 z-50 modal-backdrop hidden flex items-center
+justify-center p-4">
+ <div class="glass-card rounded-2xl p-6 max-w-lg w-full border border-cyan-500/30 relative
+max-h-[90vh] flex flex-col">
+ <button onclick="closeReviewModal()" class="absolute top-4 right-4 text-slate-400
+hover:text-white text-base"><i class="fa-solid fa-xmark"></i></button>
  <div class="mb-4 pr-6">
- <span class="text-[10px] font-mono text-cyan-400 uppercase tracking-wider">BUILD REVIEWS &
-FEEDBACK</span>
+ <span class="text-[10px] font-mono text-cyan-400 uppercase tracking-wider">BUILD
+REVIEWS & FEEDBACK</span>
  <h3 id="review-project-title" class="font-orbitron font-bold text-white text-base
 mt-0.5">Project Title</h3>
  <div id="modal-avg-rating" class="flex items-center gap-2 mt-2"></div>
  </div>
- <form id="review-form" onsubmit="submitReview(event)" class="bg-slate-900/70 border borderslate-800 rounded-xl p-4 mb-4 space-y-3">
+ <form id="review-form" onsubmit="submitReview(event)" class="bg-slate-900/70 border
+border-slate-800 rounded-xl p-4 mb-4 space-y-3">
  <div class="flex items-center justify-between">
  <span class="text-xs font-mono text-slate-400">YOUR RATING:</span>
  <div id="star-selector" class="flex items-center gap-1.5 text-lg">
@@ -806,19 +834,17 @@ transition-transform"><i class="fa-solid fa-star"></i></button>
 transition-transform"><i class="fa-solid fa-star"></i></button>
  </div>
  </div>
- <input type="text" id="reviewer-name" oninput="checkLiveInput()" required maxlength="30"
-placeholder="Your Name" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs
-text-white outline-none focus:border-cyan-500/50" />
- <textarea id="reviewer-comment" oninput="checkLiveInput()" required rows="2" maxlength="300"
-placeholder="Share your experience..." class="w-full bg-slate-950 border border-slate-800 rounded-lg
-p-2.5 text-xs text-white outline-none focus:border-cyan-500/50"></textarea>
- <div id="profanity-warning" class="hidden bg-red-500/15 border border-red-500/40 text-red-400
-rounded-lg px-3 py-2 text-[11px] font-mono flex items-center gap-2">
+ <input type="text" id="reviewer-name" oninput="checkLiveInput()" required
+maxlength="30" placeholder="Your Name" class="w-full bg-slate-950 border border-slate-800
+rounded-lg p-2.5 text-xs text-white outline-none focus:border-cyan-500/50" />
+ <textarea id="reviewer-comment" oninput="checkLiveInput()" required rows="2"
+maxlength="300" placeholder="Share your experience..." class="w-full bg-slate-950 border
+border-slate-800 rounded-lg p-2.5 text-xs text-white outline-none focus:bordercyan-500/50"></textarea>
+ <div id="profanity-warning" class="hidden bg-red-500/15 border border-red-500/40 textred-400 rounded-lg px-3 py-2 text-[11px] font-mono flex items-center gap-2">
  <i class="fa-solid fa-ban"></i>
  <span>Message blocked: Please remove inappropriate words.</span>
  </div>
- <button id="submit-review-btn" type="submit" class="w-full py-2 rounded-lg bg-cyan-500
-hover:bg-cyan-400 text-slate-950 font-orbitron font-bold text-xs transition-all">
+ <button id="submit-review-btn" type="submit" class="w-full py-2 rounded-lg bgcyan-500 hover:bg-cyan-400 text-slate-950 font-orbitron font-bold text-xs transition-all">
  POST REVIEW
  </button>
  </form>
