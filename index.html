@@ -116,7 +116,6 @@
       showGateView("landing");
     }
 
-    // Multi-device Sign In via Cloud Firestore
     async function handleSignIn(e) {
       e.preventDefault();
       const username = document.getElementById("signin-username").value.trim();
@@ -166,7 +165,6 @@
       }
     }
 
-    // Multi-device Create Account via Cloud Firestore
     async function handleCreateAccount(e) {
       e.preventDefault();
       const username = document.getElementById("signup-username").value.trim();
@@ -328,7 +326,6 @@
   </script>
 
   <!-- FIREBASE CLOUD MODULE -->
-  <!-- FIREBASE CLOUD MODULE -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.4.0/firebase-app.js";
     import {
@@ -358,7 +355,6 @@
       return Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, "0")).join("");
     }
 
-    // Register cloud auth functions immediately after Firestore initializes
     window.cloudCheckUser = async function(username, password) {
       try {
         const snap = await getDoc(doc(db, "users", username.toLowerCase()));
@@ -393,7 +389,6 @@
       }
     };
 
-    // Load App Check & AI separately so they never block Firestore login
     (async () => {
       try {
         const { initializeAppCheck, ReCaptchaEnterpriseProvider } = await import("https://www.gstatic.com/firebasejs/11.4.0/firebase-app-check.js");
@@ -434,10 +429,9 @@
         ? "bg-cyan-500/15 border border-cyan-500/30 rounded-xl p-2.5 ml-6 text-right"
         : `bg-slate-950/90 border ${isError ? "border-red-500/40 text-red-300" : "border-slate-800 text-slate-200"} rounded-xl p-2.5 mr-4`;
       const labelColor = sender === "User" ? "text-cyan-400" : (isError ? "text-red-400" : "text-emerald-400");
-      wrapper.innerHTML = `
-        <div class="text-[10px] font-mono ${labelColor} font-bold mb-1 uppercase">${escapeHtml(sender)}</div>
-        <div class="text-xs leading-relaxed whitespace-pre-wrap">${escapeHtml(text)}</div>
-      `;
+      wrapper.innerHTML =
+        `<div class="text-[10px] font-mono ${labelColor} font-bold mb-1 uppercase">${escapeHtml(sender)}</div>` +
+        `<div class="text-xs leading-relaxed whitespace-pre-wrap">${escapeHtml(text)}</div>`;
       log.appendChild(wrapper);
       log.scrollTop = log.scrollHeight;
     }
@@ -577,13 +571,12 @@
             : "";
           const item = document.createElement("div");
           item.className = "bg-slate-950/80 border border-slate-800/80 rounded-xl p-3";
-          item.innerHTML = `
-            <div class="flex items-center justify-between mb-1">
-              <span class="text-xs font-bold text-cyan-400">${escapeHtml(s.name)}</span>
-              <span class="text-[10px] font-mono text-slate-500">${dateStr}</span>
-            </div>
-            <p class="text-xs text-slate-300 leading-relaxed">${escapeHtml(s.text)}</p>
-          `;
+          item.innerHTML =
+            `<div class="flex items-center justify-between mb-1">` +
+              `<span class="text-xs font-bold text-cyan-400">${escapeHtml(s.name)}</span>` +
+              `<span class="text-[10px] font-mono text-slate-500">${dateStr}</span>` +
+            `</div>` +
+            `<p class="text-xs text-slate-300 leading-relaxed">${escapeHtml(s.text)}</p>`;
           listEl.appendChild(item);
         });
       });
@@ -631,28 +624,26 @@
 
           const item = document.createElement("div");
           item.className = "bg-slate-950/80 border border-slate-800/80 rounded-xl p-3.5";
-          item.innerHTML = `
-            <div class="flex items-center justify-between mb-1.5">
-              <div class="flex items-center gap-2">
-                <div class="w-6 h-6 rounded-full bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center text-[11px] font-orbitron font-bold text-cyan-400">
-                  ${escapeHtml(r.name || "A").charAt(0).toUpperCase()}
-                </div>
-                <span class="text-xs font-bold text-white">${escapeHtml(r.name || "Anonymous Maker")}</span>
-              </div>
-              <span class="text-[10px] font-mono text-slate-500">${dateStr}</span>
-            </div>
-            <div class="flex items-center gap-1 mb-2">${starsHtml}</div>
-            <p class="text-xs text-slate-300 leading-relaxed">${escapeHtml(r.comment)}</p>
-          `;
+          item.innerHTML =
+            `<div class="flex items-center justify-between mb-1.5">` +
+              `<div class="flex items-center gap-2">` +
+                `<div class="w-6 h-6 rounded-full bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center text-[11px] font-orbitron font-bold text-cyan-400">` +
+                  `${escapeHtml(r.name || "A").charAt(0).toUpperCase()}` +
+                `</div>` +
+                `<span class="text-xs font-bold text-white">${escapeHtml(r.name || "Anonymous Maker")}</span>` +
+              `</div>` +
+              `<span class="text-[10px] font-mono text-slate-500">${dateStr}</span>` +
+            `</div>` +
+            `<div class="flex items-center gap-1 mb-2">${starsHtml}</div>` +
+            `<p class="text-xs text-slate-300 leading-relaxed">${escapeHtml(r.comment)}</p>`;
           listEl.appendChild(item);
         });
 
         const avg = (totalStars / count).toFixed(1);
-        avgEl.innerHTML = `
-          <span class="text-xl font-orbitron font-extrabold text-white">${avg}</span>
-          <div class="flex items-center gap-0.5 text-amber-400 text-xs"><i class="fa-solid fa-star"></i></div>
-          <span class="text-xs font-mono text-slate-400">(${count} ${count === 1 ? "review" : "reviews"})</span>
-        `;
+        avgEl.innerHTML =
+          `<span class="text-xl font-orbitron font-extrabold text-white">${avg}</span>` +
+          `<div class="flex items-center gap-0.5 text-amber-400 text-xs"><i class="fa-solid fa-star"></i></div>` +
+          `<span class="text-xs font-mono text-slate-400">(${count} ${count === 1 ? "review" : "reviews"})</span>`;
       });
     };
 
@@ -734,446 +725,44 @@
 
             const card = document.createElement("div");
             card.className = "glass-card rounded-2xl p-6 flex flex-col justify-between border border-slate-800 hover:border-cyan-500/40 transition-all";
-            card.innerHTML = `
-              <div>
-                <div class="flex justify-between items-start mb-3">
-                  <span class="px-2.5 py-1 rounded-md text-[10px] font-mono font-bold bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">${safeCategory}</span>
-                  <div class="flex items-center gap-2">
-                    <span id="rating-badge-${projectId}" class="px-2 py-0.5 rounded-md text-[11px] font-mono bg-amber-500/10 text-amber-400 border border-amber-500/20 flex items-center gap-1">
-                      <i class="fa-solid fa-star text-[10px]"></i> <span>New</span>
-                    </span>
-                    ${isOwner ? `
-                      <button onclick="deleteProject('${projectId}')" title="Delete Build" class="text-xs text-red-400 hover:text-red-300 bg-red-500/10 hover:bg-red-500/20 px-2 py-0.5 rounded border border-red-500/30 transition-all">
-                        <i class="fa-solid fa-trash"></i>
-                      </button>
-                    ` : ""}
-                  </div>
-                </div>
-                <h3 class="font-orbitron font-bold text-base text-white mb-2">${safeTitle}</h3>
-                <p class="text-xs text-slate-300 mb-6 leading-relaxed">${safeDesc}</p>
-              </div>
-              <div>
-                <div class="flex items-center gap-2 mb-3">
-                  <button onclick="voteProject('${projectId}', 'like')" class="flex-1 py-1.5 px-3 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-xs font-mono transition-all flex items-center justify-center gap-1.5">
-                    <i class="fa-solid fa-thumbs-up"></i> <span>${likesCount}</span>
-                  </button>
-                  <button onclick="voteProject('${projectId}', 'dislike')" class="flex-1 py-1.5 px-3 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 text-xs font-mono transition-all flex items-center justify-center gap-1.5">
-                    <i class="fa-solid fa-thumbs-down"></i> <span>${dislikesCount}</span>
-                  </button>
-                </div>
-                <div class="pt-3 border-t border-slate-800/80 flex items-center justify-between gap-2">
-                  <button onclick="openReviewModal('${projectId}', '${safeTitle.replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 text-xs font-mono transition-all flex items-center gap-1.5">
-                    <i class="fa-solid fa-star"></i> REVIEWS
-                  </button>
-                  ${data.pdfUrl ? `
-                    <a href="${escapeHtml(data.pdfUrl)}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-400 border border-cyan-500/40 text-xs font-mono transition-all flex items-center gap-1">
-                      <i class="fa-solid fa-file-pdf"></i> VIEW PDF
-                    </a>
-                  ` : ""}
-                </div>
-              </div>
-            `;
-            container.appendChild(card);
-
-            onSnapshot(collection(db, "projects", projectId, "reviews"), (revSnap) => {
-              const badge = document.getElementById(`rating-badge-${projectId}`);
-              if (!badge) return;
-              if (revSnap.empty) {
-                badge.innerHTML = '<i class="fa-solid fa-star text-[10px]"></i> <span>Rate</span>';
-                return;
-              }
-              let sum = 0;
-              revSnap.forEach(d => sum += Number(d.data().rating || 5));
-              const avg = (sum / revSnap.size).toFixed(1);
-              badge.innerHTML = `<i class="fa-solid fa-star text-[10px]"></i> <span>${avg} (${revSnap.size})</span>`;
-            });
-          });
-        },
-        (err) => {
-          console.error("Error loading projects:", err);
-          container.innerHTML = `<div class="col-span-full glass-card rounded-2xl p-8 text-center border border-red-500/30 text-red-300 text-xs font-mono">Unable to load projects from Firestore. Check your Firestore Security Rules for the "projects" collection.</div>`;
-        }
-      );
-    }
-
-    async function trackVisitor() {
-      const counterEl = document.getElementById("visitor-count");
-      try {
-        const hasVisited = sessionStorage.getItem("anomus_session_visited");
-        let endpoint = "https://api.countapi.xyz/get/anomuspro-platform/visits";
-        if (!hasVisited) {
-          endpoint = "https://api.countapi.xyz/hit/anomuspro-platform/visits";
-          sessionStorage.setItem("anomus_session_visited", "true");
-        }
-        const response = await fetch(endpoint);
-        const data = await response.json();
-        counterEl.innerText = data.value.toLocaleString();
-      } catch (err) {
-        let views = localStorage.getItem("site_views") || 120;
-        if (!sessionStorage.getItem("anomus_session_visited")) {
-          views = parseInt(views) + 1;
-          localStorage.setItem("site_views", views);
-          sessionStorage.setItem("anomus_session_visited", "true");
-        }
-        counterEl.innerText = views.toLocaleString();
-      }
-    }
-  </script>
-    // --- ANOMUS AI CHAT ---
-    function appendAnomusMessage(sender, text, isError = false) {
-      const log = document.getElementById("anomus-log");
-      const wrapper = document.createElement("div");
-      wrapper.className = sender === "User"
-        ? "bg-cyan-500/15 border border-cyan-500/30 rounded-xl p-2.5 ml-6 text-right"
-        : `bg-slate-950/90 border ${isError ? "border-red-500/40 text-red-300" : "border-slate-800 text-slate-200"} rounded-xl p-2.5 mr-4`;
-      const labelColor = sender === "User" ? "text-cyan-400" : (isError ? "text-red-400" : "text-emerald-400");
-      wrapper.innerHTML = `
-        <div class="text-[10px] font-mono ${labelColor} font-bold mb-1 uppercase">${escapeHtml(sender)}</div>
-        <div class="text-xs leading-relaxed whitespace-pre-wrap">${escapeHtml(text)}</div>
-      `;
-      log.appendChild(wrapper);
-      log.scrollTop = log.scrollHeight;
-    }
-
-    window.sendToAnomus = async function(e) {
-      if (e) e.preventDefault();
-      const input = document.getElementById("anomus-input");
-      const sendBtn = document.getElementById("anomus-send");
-      const prompt = input.value.trim();
-      if (!prompt) return;
-
-      appendAnomusMessage("User", prompt);
-      input.value = "";
-      sendBtn.disabled = true;
-      sendBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
-
-      if (!anomusChat) {
-        appendAnomusMessage("Anomus", "SYSTEM OFFLINE: Check App Check / reCAPTCHA configuration.", true);
-        sendBtn.disabled = false;
-        sendBtn.innerHTML = '<i class="fa-solid fa-paper-plane"></i>';
-        return;
-      }
-
-      try {
-        const result = await anomusChat.sendMessage(prompt);
-        const reply = result.response.text();
-        appendAnomusMessage("Anomus", reply, reply.includes("ERROR 403"));
-      } catch (err) {
-        appendAnomusMessage("Anomus", "TRANSMISSION ERROR: Unable to reach robotics core.", true);
-      } finally {
-        sendBtn.disabled = false;
-        sendBtn.innerHTML = '<i class="fa-solid fa-paper-plane"></i>';
-      }
-    };
-
-    // --- PUBLISH & DELETE PROJECTS ---
-    window.handlePublish = async function(e) {
-      e.preventDefault();
-      if (!db || !window.currentUser?.isOwner) return alert("Unauthorized or database not connected.");
-
-      const title = document.getElementById("build-title").value;
-      const category = document.getElementById("build-category").value;
-      const description = document.getElementById("build-description").value;
-      const pdfUrl = document.getElementById("build-pdf-url").value;
-
-      try {
-        await addDoc(collection(db, "projects"), {
-          title,
-          category,
-          description,
-          pdfUrl,
-          likes: 0,
-          dislikes: 0,
-          createdAt: Date.now()
-        });
-        closePublishModal();
-      } catch (err) {
-        alert("Error publishing project. Check Firestore write rules.");
-      }
-    };
-
-    window.deleteProject = async function(id) {
-      if (!window.currentUser?.isOwner || !db) return;
-      if (confirm("Are you sure you want to delete this build?")) {
-        try {
-          await deleteDoc(doc(db, "projects", id));
-        } catch (err) {
-          alert("Error deleting project.");
-        }
-      }
-    };
-
-    window.voteProject = async function(projectId, type) {
-      if (!db) return;
-      const voterKey = `voted_${window.currentUser?.username || "anon"}_${projectId}`;
-      if (localStorage.getItem(voterKey)) {
-        alert("You have already voted on this project!");
-        return;
-      }
-      try {
-        const docRef = doc(db, "projects", projectId);
-        await updateDoc(docRef, type === "like" ? { likes: increment(1) } : { dislikes: increment(1) });
-        localStorage.setItem(voterKey, type);
-      } catch (err) {
-        alert("Error recording vote.");
-      }
-    };
-
-    // --- SUGGESTIONS ---
-    window.submitSuggestion = async function(e) {
-      e.preventDefault();
-      if (!db) return;
-
-      const nameInput = document.getElementById("suggestion-name").value.trim();
-      const textInput = document.getElementById("suggestion-text").value.trim();
-      const warningEl = document.getElementById("suggestion-warning");
-
-      if (containsBadWord(nameInput) || containsBadWord(textInput)) {
-        warningEl.classList.remove("hidden");
-        return;
-      }
-      warningEl.classList.add("hidden");
-
-      const submitBtn = document.getElementById("submit-suggestion-btn");
-      submitBtn.disabled = true;
-      submitBtn.innerText = "SENDING...";
-
-      try {
-        await addDoc(collection(db, "suggestions"), {
-          name: nameInput || window.currentUser?.username || "Maker",
-          text: textInput,
-          createdAt: Date.now()
-        });
-        document.getElementById("suggestion-text").value = "";
-      } catch (err) {
-        alert("Could not submit suggestion.");
-      } finally {
-        submitBtn.disabled = false;
-        submitBtn.innerText = "SUBMIT SUGGESTION";
-      }
-    };
-
-    function loadSuggestions() {
-      const listEl = document.getElementById("suggestions-list");
-      if (!listEl || !db) return;
-
-      if (unsubscribeSuggestions) unsubscribeSuggestions();
-
-      unsubscribeSuggestions = onSnapshot(collection(db, "suggestions"), (snapshot) => {
-        listEl.innerHTML = "";
-        if (snapshot.empty) {
-          listEl.innerHTML = '<p class="text-xs font-mono text-slate-500 text-center py-4">No suggestions yet. Be the first!</p>';
-          return;
-        }
-        const docs = [];
-        snapshot.forEach((docSnap) => docs.push(docSnap.data()));
-        docs.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-
-        docs.forEach((s) => {
-          const dateStr = s.createdAt
-            ? new Date(s.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })
-            : "";
-          const item = document.createElement("div");
-          item.className = "bg-slate-950/80 border border-slate-800/80 rounded-xl p-3";
-          item.innerHTML = `
-            <div class="flex items-center justify-between mb-1">
-              <span class="text-xs font-bold text-cyan-400">${escapeHtml(s.name)}</span>
-              <span class="text-[10px] font-mono text-slate-500">${dateStr}</span>
-            </div>
-            <p class="text-xs text-slate-300 leading-relaxed">${escapeHtml(s.text)}</p>
-          `;
-          listEl.appendChild(item);
-        });
-      });
-    }
-
-    // --- REVIEWS ---
-    window.openReviewModal = function(projectId, projectTitle) {
-      window.currentReviewProjectId = projectId;
-      document.getElementById("review-project-title").innerText = projectTitle;
-      document.getElementById("review-modal").classList.remove("hidden");
-      document.getElementById("profanity-warning").classList.add("hidden");
-      document.getElementById("reviewer-comment").value = "";
-      document.getElementById("reviewer-name").value = window.currentUser?.username || "";
-      setRating(5);
-
-      const listEl = document.getElementById("reviews-list");
-      const avgEl = document.getElementById("modal-avg-rating");
-      listEl.innerHTML = '<p class="text-xs font-mono text-slate-500 text-center py-4">Loading reviews...</p>';
-
-      if (unsubscribeReviews) unsubscribeReviews();
-      const q = query(collection(db, "projects", projectId, "reviews"), orderBy("createdAt", "desc"));
-
-      unsubscribeReviews = onSnapshot(q, (snapshot) => {
-        listEl.innerHTML = "";
-        if (snapshot.empty) {
-          avgEl.innerHTML = '<span class="text-slate-400 text-xs font-mono">No ratings yet - be the first!</span>';
-          listEl.innerHTML = '<p class="text-xs font-mono text-slate-500 text-center py-6">No reviews posted for this build yet.</p>';
-          return;
-        }
-
-        let totalStars = 0;
-        let count = 0;
-
-        snapshot.forEach((revDoc) => {
-          const r = revDoc.data();
-          totalStars += Number(r.rating || 5);
-          count++;
-
-          const starsHtml = Array.from({ length: 5 }, (_, i) =>
-            `<i class="fa-solid fa-star text-[11px] ${i < r.rating ? "text-amber-400" : "text-slate-700"}"></i>`
-          ).join("");
-
-          const dateStr = r.createdAt
-            ? new Date(r.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
-            : "";
-
-          const item = document.createElement("div");
-          item.className = "bg-slate-950/80 border border-slate-800/80 rounded-xl p-3.5";
-          item.innerHTML = `
-            <div class="flex items-center justify-between mb-1.5">
-              <div class="flex items-center gap-2">
-                <div class="w-6 h-6 rounded-full bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center text-[11px] font-orbitron font-bold text-cyan-400">
-                  ${escapeHtml(r.name || "A").charAt(0).toUpperCase()}
-                </div>
-                <span class="text-xs font-bold text-white">${escapeHtml(r.name || "Anonymous Maker")}</span>
-              </div>
-              <span class="text-[10px] font-mono text-slate-500">${dateStr}</span>
-            </div>
-            <div class="flex items-center gap-1 mb-2">${starsHtml}</div>
-            <p class="text-xs text-slate-300 leading-relaxed">${escapeHtml(r.comment)}</p>
-          `;
-          listEl.appendChild(item);
-        });
-
-        const avg = (totalStars / count).toFixed(1);
-        avgEl.innerHTML = `
-          <span class="text-xl font-orbitron font-extrabold text-white">${avg}</span>
-          <div class="flex items-center gap-0.5 text-amber-400 text-xs"><i class="fa-solid fa-star"></i></div>
-          <span class="text-xs font-mono text-slate-400">(${count} ${count === 1 ? "review" : "reviews"})</span>
-        `;
-      });
-    };
-
-    window.closeReviewModal = function() {
-      document.getElementById("review-modal").classList.add("hidden");
-      if (unsubscribeReviews) {
-        unsubscribeReviews();
-        unsubscribeReviews = null;
-      }
-      window.currentReviewProjectId = null;
-    };
-
-    window.submitReview = async function(e) {
-      e.preventDefault();
-      if (!db || !window.currentReviewProjectId) return;
-
-      const nameInput = document.getElementById("reviewer-name").value.trim();
-      const commentInput = document.getElementById("reviewer-comment").value.trim();
-      const warningEl = document.getElementById("profanity-warning");
-
-      if (containsBadWord(nameInput) || containsBadWord(commentInput)) {
-        warningEl.classList.remove("hidden");
-        return;
-      }
-      warningEl.classList.add("hidden");
-
-      const submitBtn = document.getElementById("submit-review-btn");
-      submitBtn.disabled = true;
-      submitBtn.innerText = "POSTING...";
-
-      try {
-        await addDoc(collection(db, "projects", window.currentReviewProjectId, "reviews"), {
-          name: nameInput || window.currentUser?.username || "Maker",
-          rating: window.selectedStarRating,
-          comment: commentInput,
-          createdAt: Date.now()
-        });
-        document.getElementById("reviewer-comment").value = "";
-        setRating(5);
-      } catch (err) {
-        alert("Could not post review.");
-      } finally {
-        submitBtn.disabled = false;
-        submitBtn.innerText = "POST REVIEW";
-      }
-    };
-
-    // --- LOAD ALL PROJECTS (includes docs even without createdAt) ---
-    function loadProjects() {
-      const container = document.getElementById("projects-container");
-      const emptyState = document.getElementById("empty-state");
-      if (!container || !db) return;
-
-      const isOwner = window.currentUser?.isOwner === true;
-      if (unsubscribeProjects) unsubscribeProjects();
-
-      unsubscribeProjects = onSnapshot(
-        collection(db, "projects"),
-        (snapshot) => {
-          container.innerHTML = "";
-          if (snapshot.empty) {
-            container.appendChild(emptyState);
-            emptyState.classList.remove("hidden");
-            return;
-          }
-
-          const items = [];
-          snapshot.forEach((docSnap) => {
-            items.push({ id: docSnap.id, data: docSnap.data() });
-          });
-
-          // Sort newest first while keeping docs missing createdAt
-          items.sort((a, b) => (b.data.createdAt || 0) - (a.data.createdAt || 0));
-
-          items.forEach(({ id: projectId, data }) => {
-            const safeTitle = escapeHtml(data.title || "Untitled Build");
-            const safeCategory = escapeHtml(data.category || "ROBOTICS");
-            const safeDesc = escapeHtml(data.description || "");
-            const likesCount = data.likes || 0;
-            const dislikesCount = data.dislikes || 0;
-
-            const card = document.createElement("div");
-            card.className = "glass-card rounded-2xl p-6 flex flex-col justify-between border border-slate-800 hover:border-cyan-500/40 transition-all";
-            card.innerHTML = `
-              <div>
-                <div class="flex justify-between items-start mb-3">
-                  <span class="px-2.5 py-1 rounded-md text-[10px] font-mono font-bold bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">${safeCategory}</span>
-                  <div class="flex items-center gap-2">
-                    <span id="rating-badge-${projectId}" class="px-2 py-0.5 rounded-md text-[11px] font-mono bg-amber-500/10 text-amber-400 border border-amber-500/20 flex items-center gap-1">
-                      <i class="fa-solid fa-star text-[10px]"></i> <span>New</span>
-                    </span>
-                    ${isOwner ? `
-                      <button onclick="deleteProject('${projectId}')" title="Delete Build" class="text-xs text-red-400 hover:text-red-300 bg-red-500/10 hover:bg-red-500/20 px-2 py-0.5 rounded border border-red-500/30 transition-all">
-                        <i class="fa-solid fa-trash"></i>
-                      </button>
-                    ` : ""}
-                  </div>
-                </div>
-                <h3 class="font-orbitron font-bold text-base text-white mb-2">${safeTitle}</h3>
-                <p class="text-xs text-slate-300 mb-6 leading-relaxed">${safeDesc}</p>
-              </div>
-              <div>
-                <div class="flex items-center gap-2 mb-3">
-                  <button onclick="voteProject('${projectId}', 'like')" class="flex-1 py-1.5 px-3 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-xs font-mono transition-all flex items-center justify-center gap-1.5">
-                    <i class="fa-solid fa-thumbs-up"></i> <span>${likesCount}</span>
-                  </button>
-                  <button onclick="voteProject('${projectId}', 'dislike')" class="flex-1 py-1.5 px-3 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 text-xs font-mono transition-all flex items-center justify-center gap-1.5">
-                    <i class="fa-solid fa-thumbs-down"></i> <span>${dislikesCount}</span>
-                  </button>
-                </div>
-                <div class="pt-3 border-t border-slate-800/80 flex items-center justify-between gap-2">
-                  <button onclick="openReviewModal('${projectId}', '${safeTitle.replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 text-xs font-mono transition-all flex items-center gap-1.5">
-                    <i class="fa-solid fa-star"></i> REVIEWS
-                  </button>
-                  ${data.pdfUrl ? `
-                    <a href="${escapeHtml(data.pdfUrl)}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-400 border border-cyan-500/40 text-xs font-mono transition-all flex items-center gap-1">
-                      <i class="fa-solid fa-file-pdf"></i> VIEW PDF
-                    </a>
-                  ` : ""}
-                </div>
-              </div>
-            `;
+            card.innerHTML =
+              `<div>` +
+                `<div class="flex justify-between items-start mb-3">` +
+                  `<span class="px-2.5 py-1 rounded-md text-[10px] font-mono font-bold bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">${safeCategory}</span>` +
+                  `<div class="flex items-center gap-2">` +
+                    `<span id="rating-badge-${projectId}" class="px-2 py-0.5 rounded-md text-[11px] font-mono bg-amber-500/10 text-amber-400 border border-amber-500/20 flex items-center gap-1">` +
+                      `<i class="fa-solid fa-star text-[10px]"></i> <span>New</span>` +
+                    `</span>` +
+                    (isOwner
+                      ? `<button onclick="deleteProject('${projectId}')" title="Delete Build" class="text-xs text-red-400 hover:text-red-300 bg-red-500/10 hover:bg-red-500/20 px-2 py-0.5 rounded border border-red-500/30 transition-all">` +
+                          `<i class="fa-solid fa-trash"></i>` +
+                        `</button>`
+                      : "") +
+                  `</div>` +
+                `</div>` +
+                `<h3 class="font-orbitron font-bold text-base text-white mb-2">${safeTitle}</h3>` +
+                `<p class="text-xs text-slate-300 mb-6 leading-relaxed">${safeDesc}</p>` +
+              `</div>` +
+              `<div>` +
+                `<div class="flex items-center gap-2 mb-3">` +
+                  `<button onclick="voteProject('${projectId}', 'like')" class="flex-1 py-1.5 px-3 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-xs font-mono transition-all flex items-center justify-center gap-1.5">` +
+                    `<i class="fa-solid fa-thumbs-up"></i> <span>${likesCount}</span>` +
+                  `</button>` +
+                  `<button onclick="voteProject('${projectId}', 'dislike')" class="flex-1 py-1.5 px-3 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 text-xs font-mono transition-all flex items-center justify-center gap-1.5">` +
+                    `<i class="fa-solid fa-thumbs-down"></i> <span>${dislikesCount}</span>` +
+                  `</button>` +
+                `</div>` +
+                `<div class="pt-3 border-t border-slate-800/80 flex items-center justify-between gap-2">` +
+                  `<button onclick="openReviewModal('${projectId}', '${safeTitle.replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 text-xs font-mono transition-all flex items-center gap-1.5">` +
+                    `<i class="fa-solid fa-star"></i> REVIEWS` +
+                  `</button>` +
+                  (data.pdfUrl
+                    ? `<a href="${escapeHtml(data.pdfUrl)}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-400 border border-cyan-500/40 text-xs font-mono transition-all flex items-center gap-1">` +
+                        `<i class="fa-solid fa-file-pdf"></i> VIEW PDF` +
+                      `</a>`
+                    : "") +
+                `</div>` +
+              `</div>`;
             container.appendChild(card);
 
             onSnapshot(collection(db, "projects", projectId, "reviews"), (revSnap) => {
