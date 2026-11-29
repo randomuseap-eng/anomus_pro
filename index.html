@@ -7,15 +7,16 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
 
-  <!-- Firebase SDKs (Upgraded to 11.4.0 for Firestore + App Check + AI Logic) -->
   <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
-import { getFirestore, collection, addDoc, deleteDoc, doc, updateDoc, increment, onSnapshot, query, orderBy } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
-import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app-check.js";
-import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-ai.js";
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.4.0/firebase-app.js";
+    import {
+      getFirestore, collection, addDoc, deleteDoc, doc, setDoc, getDoc,
+      updateDoc, increment, onSnapshot, query, orderBy
+    } from "https://www.gstatic.com/firebasejs/11.4.0/firebase-firestore.js";
+    import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "https://www.gstatic.com/firebasejs/11.4.0/firebase-app-check.js";
+    import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.com/firebasejs/11.4.0/firebase-ai.js";
 
     const firebaseConfig = {
-      apiKey: "AIzaSyATUCQJiQS0Juo1U86eFj4pjuT_95iTUc",
       apiKey: "AIzaSyATUCQJiQS0Juo1U86eFj4pjuT_P95iTUc",
       authDomain: "anomus-pro.firebaseapp.com",
       projectId: "anomus-pro",
@@ -30,52 +31,272 @@ import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.
       const app = initializeApp(firebaseConfig);
       db = getFirestore(app);
 
-      // Initialize App Check (Replace with your reCAPTCHA v3 Site Key)
       initializeAppCheck(app, {
-        provider: new ReCaptchaEnterpriseProvider("6Lccpy8uAAAAAPoV0SsG1PZ_69gxd8S7Xx6xHT2L"),
+        provider: new ReCaptchaEnterpriseProvider("6Lccpy8uAAAAAPOV0SsG1PZ_69gxd8S7Xx6xHT2L"),
         isTokenAutoRefreshEnabled: true
       });
 
-      // Initialize Anomus Robotics AI
       const ai = getAI(app, { backend: new GoogleAIBackend() });
       const anomusModel = getGenerativeModel(ai, {
-        model: "gemini-3.5-flash-lite",
-        systemInstruction: `
-          You are Anomus, the official specialized robotics AI unit for ANOMUS.PRO.
-          1. Identity: Always refer to yourself as Anomus. Speak in a precise, technical, helpful engineering tone.
-          2. Strict Topic Guardrail: You MUST ONLY answer questions related to robotics, robots, automation, actuators, sensors, circuitry, PCB design, IoT hardware, microcontrollers (Arduino, ESP32, Raspberry Pi, ROS), kinematics, or mechanical/robotic engineering.
-          3. Refusal Rule: If a user asks about anything unrelated to robotics or hardware engineering (e.g., cooking, movies, general homework, jokes, personal advice), refuse immediately with: "ERROR 403: Query outside robotics domain. Anomus processes robotics & hardware inquiries only." Do not answer the off-topic question.
-        `
+        model: "gemini-2.5-flash-lite",
+        systemInstruction: `You are Anomus, the official specialized robotics AI unit for ANOMUS.PRO.
+1. Identity: Always refer to yourself as Anomus. Speak in a precise, technical, helpful engineering tone.
+2. Strict Topic Guardrail: You MUST ONLY answer questions related to robotics, robots, automation, actuators, sensors, circuitry, PCB design, IoT hardware, microcontrollers (Arduino, ESP32, Raspberry Pi, ROS), kinematics, or mechanical/robotic engineering.
+3. Refusal Rule: If a user asks about anything unrelated to robotics or hardware engineering (e.g., cooking, movies, general homework, jokes, personal advice), refuse immediately with: "ERROR 403: Query outside robotics domain. Anomus processes robotics & hardware inquiries only." Do not answer the off-topic question.`
       });
       anomusChat = anomusModel.startChat();
     } catch (e) {
       console.error("Firebase / AI init error:", e);
     }
 
-    const PERMANENT_OWNER_CODE = "ACESS_OWNER_AP+ADMIN_UniQue";
-    let isOwnerLoggedIn = false;
+    // --- OWNER CREDENTIALS & SESSION STATE ---
+    const OWNER_USERNAME = "Anomus_the_Owner2026";
+    const OWNER_PASSWORD = "anomus pro 2026";
+
+    let currentUser = null; // { username: string, isOwner: boolean }
     let currentReviewProjectId = null;
     let selectedStarRating = 5;
     let unsubscribeReviews = null;
     let unsubscribeSuggestions = null;
 
+    // --- USERNAME VALIDATION (Only letters, numbers, and underscore) ---
+    const USERNAME_REGEX = /^[a-zA-Z0-9_]+$/;
+
+    async function hashPassword(password) {
+      const msgBuffer = new TextEncoder().encode(password);
+      const hashBuffer = await crypto.subtle.digest("SHA-256", msgBuffer);
+      const hashArray = Array.from(new Uint8Array(hashBuffer));
+      return hashArray.map(b => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    // --- FRONT PAGE GATE SWITCHERS ---
+    window.showGateView = function(view) {
+      const landing = document.getElementById("gate-landing");
+      const signinView = document.getElementById("gate-signin-view");
+      const signupView = document.getElementById("gate-signup-view");
+
+      document.getElementById("signin-error").classList.add("hidden");
+      document.getElementById("signup-error").classList.add("hidden");
+
+      landing.classList.add("hidden");
+      signinView.classList.add("hidden");
+      signupView.classList.add("hidden");
+
+      if (view === "signin") {
+        signinView.classList.remove("hidden");
+        document.getElementById("signin-username").focus();
+      } else if (view === "signup") {
+        signupView.classList.remove("hidden");
+        document.getElementById("signup-username").focus();
+      } else {
+        landing.classList.remove("hidden");
+      }
+    };
+
+    function enterPlatform(userObj) {
+      currentUser = userObj;
+      localStorage.setItem("anomus_session_user", JSON.stringify(userObj));
+
+      document.getElementById("auth-gate").classList.add("hidden");
+      document.getElementById("app-shell").classList.remove("hidden");
+
+      // Pre-fill username in suggestion & review boxes
+      const sugName = document.getElementById("suggestion-name");
+      const revName = document.getElementById("reviewer-name");
+      if (sugName) sugName.value = userObj.username;
+      if (revName) revName.value = userObj.username;
+
+      updateRoleUI();
+      checkWhatsNew();
+      loadProjects();
+      loadSuggestions();
+      trackVisitor();
+    }
+
+    window.logoutUser = function() {
+      currentUser = null;
+      localStorage.removeItem("anomus_session_user");
+      document.getElementById("app-shell").classList.add("hidden");
+      document.getElementById("auth-gate").classList.remove("hidden");
+      document.getElementById("signin-form").reset();
+      document.getElementById("signup-form").reset();
+      showGateView("landing");
+    };
+
+    // --- SIGN-IN HANDLER ---
+    window.handleSignIn = async function(e) {
+      e.preventDefault();
+      const username = document.getElementById("signin-username").value.trim();
+      const password = document.getElementById("signin-password").value;
+      const errEl = document.getElementById("signin-error");
+      const btn = document.getElementById("signin-submit-btn");
+
+      errEl.classList.add("hidden");
+
+      // 1. Check Owner Account First
+      if (username === OWNER_USERNAME && password === OWNER_PASSWORD) {
+        enterPlatform({ username: OWNER_USERNAME, isOwner: true });
+        return;
+      }
+
+      if (!USERNAME_REGEX.test(username)) {
+        errEl.innerText = "Username can only contain letters, numbers, and underscores (_).";
+        errEl.classList.remove("hidden");
+        return;
+      }
+
+      if (!db) {
+        errEl.innerText = "Database offline. Check connection.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+
+      btn.disabled = true;
+      btn.innerText = "SIGNING IN...";
+
+      try {
+        const userDocRef = doc(db, "users", username.toLowerCase());
+        const userSnap = await getDoc(userDocRef);
+
+        if (!userSnap.exists()) {
+          errEl.innerText = "Account not found. Check your username or Create Account.";
+          errEl.classList.remove("hidden");
+          return;
+        }
+
+        const userData = userSnap.data();
+        const enteredHash = await hashPassword(password);
+
+        if (userData.passwordHash !== enteredHash) {
+          errEl.innerText = "Incorrect password. Please try again.";
+          errEl.classList.remove("hidden");
+          return;
+        }
+
+        enterPlatform({ username: userData.username, isOwner: false });
+      } catch (err) {
+        console.error(err);
+        errEl.innerText = "Sign-in failed. Check Firestore read/write rules.";
+        errEl.classList.remove("hidden");
+      } finally {
+        btn.disabled = false;
+        btn.innerText = "SIGN IN";
+      }
+    };
+
+    // --- CREATE ACCOUNT HANDLER ---
+    window.handleCreateAccount = async function(e) {
+      e.preventDefault();
+      const username = document.getElementById("signup-username").value.trim();
+      const password = document.getElementById("signup-password").value;
+      const errEl = document.getElementById("signup-error");
+      const btn = document.getElementById("signup-submit-btn");
+
+      errEl.classList.add("hidden");
+
+      // Validate username format: only _, numbers, and alphabets
+      if (!USERNAME_REGEX.test(username)) {
+        errEl.innerText = "Invalid username: Use only letters (A-Z), numbers (0-9), and underscore (_). No spaces or symbols.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+
+      if (username.length < 3 || username.length > 25) {
+        errEl.innerText = "Username must be between 3 and 25 characters.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+
+      if (containsBadWord(username)) {
+        errEl.innerText = "Username contains restricted words. Choose another.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+
+      if (password.length < 4) {
+        errEl.innerText = "Password must be at least 4 characters long.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+
+      // Block reserving the owner's username
+      if (username.toLowerCase() === OWNER_USERNAME.toLowerCase()) {
+        errEl.innerText = "This username is already taken. Please choose a different username.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+
+      if (!db) {
+        errEl.innerText = "Database offline. Check connection.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+
+      btn.disabled = true;
+      btn.innerText = "CREATING ACCOUNT...";
+
+      try {
+        const userDocRef = doc(db, "users", username.toLowerCase());
+        const existingSnap = await getDoc(userDocRef);
+
+        if (existingSnap.exists()) {
+          errEl.innerText = `Username "${username}" is already used! Please choose another username.`;
+          errEl.classList.remove("hidden");
+          return;
+        }
+
+        const passwordHash = await hashPassword(password);
+
+        await setDoc(userDocRef, {
+          username: username,
+          passwordHash: passwordHash,
+          createdAt: Date.now()
+        });
+
+        // Automatically enter the main platform once created
+        enterPlatform({ username: username, isOwner: false });
+      } catch (err) {
+        console.error(err);
+        errEl.innerText = "Could not create account. Check Firestore rules for 'users' collection.";
+        errEl.classList.remove("hidden");
+      } finally {
+        btn.disabled = false;
+        btn.innerText = "CREATE ACCOUNT & ENTER";
+      }
+    };
+
+    function updateRoleUI() {
+      const roleBadge = document.getElementById("role-badge");
+      const publishBtn = document.getElementById("publish-btn");
+      const isOwner = currentUser?.isOwner === true;
+
+      if (isOwner) {
+        roleBadge.className = "hidden sm:flex px-3 py-1 rounded-full text-xs font-mono bg-cyan-500/20 text-cyan-400 border border-cyan-500/40 items-center gap-1.5";
+        roleBadge.innerHTML = `<i class="fa-solid fa-crown text-amber-400"></i><span>OWNER: ${escapeHtml(currentUser.username)}</span>`;
+        publishBtn.classList.remove("hidden");
+      } else {
+        roleBadge.className = "hidden sm:flex px-3 py-1 rounded-full text-xs font-mono bg-slate-800 text-cyan-300 border border-slate-700 items-center gap-1.5";
+        roleBadge.innerHTML = `<i class="fa-solid fa-user-astronaut text-cyan-400"></i><span>@${escapeHtml(currentUser?.username || "Maker")}</span>`;
+        publishBtn.classList.add("hidden");
+      }
+    }
+
     // --- ANOMUS AI WIDGET LOGIC ---
     window.toggleAnomusChat = function() {
-      const panel = document.getElementById('anomus-ai-panel');
-      panel.classList.toggle('hidden');
-      if (!panel.classList.contains('hidden')) {
-        document.getElementById('anomus-input').focus();
+      const panel = document.getElementById("anomus-ai-panel");
+      panel.classList.toggle("hidden");
+      if (!panel.classList.contains("hidden")) {
+        document.getElementById("anomus-input").focus();
       }
     };
 
     function appendAnomusMessage(sender, text, isError = false) {
-      const log = document.getElementById('anomus-log');
-      const wrapper = document.createElement('div');
-      wrapper.className = sender === 'User'
+      const log = document.getElementById("anomus-log");
+      const wrapper = document.createElement("div");
+      wrapper.className = sender === "User"
         ? "bg-cyan-500/15 border border-cyan-500/30 rounded-xl p-2.5 ml-6 text-right"
-        : `bg-slate-950/90 border ${isError ? 'border-red-500/40 text-red-300' : 'border-slate-800 text-slate-200'} rounded-xl p-2.5 mr-4`;
-
-      const labelColor = sender === 'User' ? 'text-cyan-400' : (isError ? 'text-red-400' : 'text-emerald-400');
+        : `bg-slate-950/90 border ${isError ? "border-red-500/40 text-red-300" : "border-slate-800 text-slate-200"} rounded-xl p-2.5 mr-4`;
+      const labelColor = sender === "User" ? "text-cyan-400" : (isError ? "text-red-400" : "text-emerald-400");
       wrapper.innerHTML = `
         <div class="text-[10px] font-mono ${labelColor} font-bold mb-1 uppercase">${escapeHtml(sender)}</div>
         <div class="text-xs leading-relaxed whitespace-pre-wrap">${escapeHtml(text)}</div>
@@ -86,18 +307,18 @@ import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.
 
     window.sendToAnomus = async function(e) {
       if (e) e.preventDefault();
-      const input = document.getElementById('anomus-input');
-      const sendBtn = document.getElementById('anomus-send');
+      const input = document.getElementById("anomus-input");
+      const sendBtn = document.getElementById("anomus-send");
       const prompt = input.value.trim();
       if (!prompt) return;
 
-      appendAnomusMessage('User', prompt);
-      input.value = '';
+      appendAnomusMessage("User", prompt);
+      input.value = "";
       sendBtn.disabled = true;
       sendBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
 
       if (!anomusChat) {
-        appendAnomusMessage('Anomus', 'SYSTEM OFFLINE: Check App Check / reCAPTCHA configuration.', true);
+        appendAnomusMessage("Anomus", "SYSTEM OFFLINE: Check App Check / reCAPTCHA configuration.", true);
         sendBtn.disabled = false;
         sendBtn.innerHTML = '<i class="fa-solid fa-paper-plane"></i>';
         return;
@@ -106,11 +327,11 @@ import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.
       try {
         const result = await anomusChat.sendMessage(prompt);
         const reply = result.response.text();
-        const isRefusal = reply.includes('ERROR 403');
-        appendAnomusMessage('Anomus', reply, isRefusal);
+        const isRefusal = reply.includes("ERROR 403");
+        appendAnomusMessage("Anomus", reply, isRefusal);
       } catch (err) {
         console.error("Anomus AI error:", err);
-        appendAnomusMessage('Anomus', 'TRANSMISSION ERROR: Unable to reach robotics core. Verify App Check domain.', true);
+        appendAnomusMessage("Anomus", "TRANSMISSION ERROR: Unable to reach robotics core. Verify App Check domain.", true);
       } finally {
         sendBtn.disabled = false;
         sendBtn.innerHTML = '<i class="fa-solid fa-paper-plane"></i>';
@@ -129,14 +350,14 @@ import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.
       if (!text) return false;
       const normalized = text
         .toLowerCase()
-        .replace(/@/g, 'a')
-        .replace(/1/g, 'i')
-        .replace(/!/g, 'i')
-        .replace(/0/g, 'o')
-        .replace(/\$/g, 's')
-        .replace(/3/g, 'e');
+        .replace(/@/g, "a")
+        .replace(/1/g, "i")
+        .replace(/!/g, "i")
+        .replace(/0/g, "o")
+        .replace(/\$/g, "s")
+        .replace(/3/g, "e");
       const words = normalized.split(/[^a-z]+/).filter(Boolean);
-      const squashed = normalized.replace(/[^a-z]/g, '');
+      const squashed = normalized.replace(/[^a-z]/g, "");
       for (const bad of BANNED_WORDS) {
         if (words.includes(bad)) return true;
         if (bad.length >= 4 && squashed.includes(bad)) return true;
@@ -146,83 +367,36 @@ import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.
 
     // --- WHATS NEW POPUP ---
     function checkWhatsNew() {
-      const seen = localStorage.getItem('anomus_seen_v1.3');
+      const seen = localStorage.getItem("anomus_seen_v1.4");
       if (!seen) {
-        document.getElementById('whats-new-modal').classList.remove('hidden');
+        document.getElementById("whats-new-modal").classList.remove("hidden");
       }
     }
 
     window.closeWhatsNew = function() {
-      localStorage.setItem('anomus_seen_v1.3', 'true');
-      document.getElementById('whats-new-modal').classList.add('hidden');
+      localStorage.setItem("anomus_seen_v1.4", "true");
+      document.getElementById("whats-new-modal").classList.add("hidden");
     };
-
-    // --- AUTH MODAL LOGIC ---
-    window.openAuthModal = function() {
-      if (isOwnerLoggedIn) {
-        isOwnerLoggedIn = false;
-        updateRoleUI();
-        return;
-      }
-      document.getElementById('auth-modal').classList.remove('hidden');
-      document.getElementById('passcode-input').value = '';
-      document.getElementById('auth-error').classList.add('hidden');
-    };
-
-    window.closeAuthModal = function() {
-      document.getElementById('auth-modal').classList.add('hidden');
-    };
-
-    window.verifyPasscode = function() {
-      const input = document.getElementById('passcode-input').value.trim();
-      if (input === PERMANENT_OWNER_CODE) {
-        isOwnerLoggedIn = true;
-        closeAuthModal();
-        updateRoleUI();
-      } else {
-        document.getElementById('auth-error').classList.remove('hidden');
-      }
-    };
-
-    function updateRoleUI() {
-      const roleBadge = document.getElementById('role-badge');
-      const authBtn = document.getElementById('auth-btn');
-      const publishBtn = document.getElementById('publish-btn');
-
-      if (isOwnerLoggedIn) {
-        roleBadge.className = "px-3 py-1 rounded-full text-xs font-mono bg-cyan-500/20 text-cyan-400 border border-cyan-500/40 flex items-center gap-1.5";
-        roleBadge.innerHTML = '<i class="fa-solid fa-user-check text-cyan-400"></i><span>OWNER MODE</span>';
-        authBtn.innerHTML = '<i class="fa-solid fa-right-from-bracket"></i><span>LOGOUT</span>';
-        authBtn.className = "px-3 py-1.5 rounded-lg text-xs font-orbitron font-bold bg-slate-900 text-slate-400 hover:text-white border border-slate-800 transition-all flex items-center gap-1.5";
-        publishBtn.classList.remove('hidden');
-      } else {
-        roleBadge.className = "px-3 py-1 rounded-full text-xs font-mono bg-slate-800 text-slate-400 border border-slate-700 flex items-center gap-1.5";
-        roleBadge.innerHTML = '<i class="fa-solid fa-user-shield text-slate-400"></i><span>VIEWER MODE</span>';
-        authBtn.innerHTML = '<i class="fa-solid fa-lock"></i><span>OWNER LOGIN</span>';
-        authBtn.className = "px-4 py-2 rounded-lg text-xs font-orbitron font-bold tracking-wider bg-slate-800 hover:bg-slate-700 text-cyan-400 border border-cyan-500/30 transition-all flex items-center gap-2";
-        publishBtn.classList.add('hidden');
-      }
-      loadProjects();
-    }
 
     // --- PUBLISH MODAL LOGIC ---
     window.openPublishModal = function() {
-      if (!isOwnerLoggedIn) return;
-      document.getElementById('publish-modal').classList.remove('hidden');
+      if (!currentUser?.isOwner) return;
+      document.getElementById("publish-modal").classList.remove("hidden");
     };
 
     window.closePublishModal = function() {
-      document.getElementById('publish-modal').classList.add('hidden');
-      document.getElementById('publish-form').reset();
+      document.getElementById("publish-modal").classList.add("hidden");
+      document.getElementById("publish-form").reset();
     };
 
     window.handlePublish = async function(e) {
       e.preventDefault();
-      if (!db) return alert("Database not connected.");
-      const title = document.getElementById('build-title').value;
-      const category = document.getElementById('build-category').value;
-      const description = document.getElementById('build-description').value;
-      const pdfUrl = document.getElementById('build-pdf-url').value;
+      if (!db || !currentUser?.isOwner) return alert("Unauthorized or database not connected.");
+
+      const title = document.getElementById("build-title").value;
+      const category = document.getElementById("build-category").value;
+      const description = document.getElementById("build-description").value;
+      const pdfUrl = document.getElementById("build-pdf-url").value;
 
       try {
         await addDoc(collection(db, "projects"), {
@@ -241,7 +415,7 @@ import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.
     };
 
     window.deleteProject = async function(id) {
-      if (!isOwnerLoggedIn || !db) return;
+      if (!currentUser?.isOwner || !db) return;
       if (confirm("Are you sure you want to delete this build?")) {
         try {
           await deleteDoc(doc(db, "projects", id));
@@ -254,14 +428,14 @@ import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.
     // --- LIKE / DISLIKE LOGIC ---
     window.voteProject = async function(projectId, type) {
       if (!db) return;
-      const voterKey = `voted_${projectId}`;
+      const voterKey = `voted_${currentUser?.username || "anon"}_${projectId}`;
       if (localStorage.getItem(voterKey)) {
         alert("You have already voted on this project!");
         return;
       }
       try {
         const docRef = doc(db, "projects", projectId);
-        const updateData = type === 'like' ? { likes: increment(1) } : { dislikes: increment(1) };
+        const updateData = type === "like" ? { likes: increment(1) } : { dislikes: increment(1) };
         await updateDoc(docRef, updateData);
         localStorage.setItem(voterKey, type);
       } catch (err) {
@@ -273,27 +447,28 @@ import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.
     window.submitSuggestion = async function(e) {
       e.preventDefault();
       if (!db) return;
-      const nameInput = document.getElementById('suggestion-name').value.trim();
-      const textInput = document.getElementById('suggestion-text').value.trim();
-      const warningEl = document.getElementById('suggestion-warning');
+
+      const nameInput = document.getElementById("suggestion-name").value.trim();
+      const textInput = document.getElementById("suggestion-text").value.trim();
+      const warningEl = document.getElementById("suggestion-warning");
 
       if (containsBadWord(nameInput) || containsBadWord(textInput)) {
-        warningEl.classList.remove('hidden');
+        warningEl.classList.remove("hidden");
         return;
       }
-      warningEl.classList.add('hidden');
+      warningEl.classList.add("hidden");
 
-      const submitBtn = document.getElementById('submit-suggestion-btn');
+      const submitBtn = document.getElementById("submit-suggestion-btn");
       submitBtn.disabled = true;
       submitBtn.innerText = "SENDING...";
 
       try {
         await addDoc(collection(db, "suggestions"), {
-          name: nameInput || "Maker",
+          name: nameInput || currentUser?.username || "Maker",
           text: textInput,
           createdAt: Date.now()
         });
-        document.getElementById('suggestion-form').reset();
+        document.getElementById("suggestion-text").value = "";
       } catch (err) {
         alert("Could not submit suggestion.");
       } finally {
@@ -303,21 +478,24 @@ import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.
     };
 
     function loadSuggestions() {
-      const listEl = document.getElementById('suggestions-list');
+      const listEl = document.getElementById("suggestions-list");
       if (!listEl || !db) return;
+
       const q = query(collection(db, "suggestions"), orderBy("createdAt", "desc"));
       if (unsubscribeSuggestions) unsubscribeSuggestions();
 
       unsubscribeSuggestions = onSnapshot(q, (snapshot) => {
-        listEl.innerHTML = '';
+        listEl.innerHTML = "";
         if (snapshot.empty) {
           listEl.innerHTML = '<p class="text-xs font-mono text-slate-500 text-center py-4">No suggestions yet. Be the first!</p>';
           return;
         }
         snapshot.forEach((docSnap) => {
           const s = docSnap.data();
-          const dateStr = s.createdAt ? new Date(s.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '';
-          const item = document.createElement('div');
+          const dateStr = s.createdAt
+            ? new Date(s.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })
+            : "";
+          const item = document.createElement("div");
           item.className = "bg-slate-950/80 border border-slate-800/80 rounded-xl p-3";
           item.innerHTML = `
             <div class="flex items-center justify-between mb-1">
@@ -334,28 +512,29 @@ import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.
     // --- REVIEWS & COMMENTS MODAL ---
     window.setRating = function(stars) {
       selectedStarRating = stars;
-      const starBtns = document.querySelectorAll('#star-selector button');
+      const starBtns = document.querySelectorAll("#star-selector button");
       starBtns.forEach((btn, idx) => {
         if (idx < stars) {
-          btn.classList.remove('text-slate-600');
-          btn.classList.add('text-amber-400');
+          btn.classList.remove("text-slate-600");
+          btn.classList.add("text-amber-400");
         } else {
-          btn.classList.remove('text-amber-400');
-          btn.classList.add('text-slate-600');
+          btn.classList.remove("text-amber-400");
+          btn.classList.add("text-slate-600");
         }
       });
     };
 
     window.openReviewModal = function(projectId, projectTitle) {
       currentReviewProjectId = projectId;
-      document.getElementById('review-project-title').innerText = projectTitle;
-      document.getElementById('review-modal').classList.remove('hidden');
-      document.getElementById('profanity-warning').classList.add('hidden');
-      document.getElementById('review-form').reset();
+      document.getElementById("review-project-title").innerText = projectTitle;
+      document.getElementById("review-modal").classList.remove("hidden");
+      document.getElementById("profanity-warning").classList.add("hidden");
+      document.getElementById("reviewer-comment").value = "";
+      document.getElementById("reviewer-name").value = currentUser?.username || "";
       setRating(5);
 
-      const listEl = document.getElementById('reviews-list');
-      const avgEl = document.getElementById('modal-avg-rating');
+      const listEl = document.getElementById("reviews-list");
+      const avgEl = document.getElementById("modal-avg-rating");
       listEl.innerHTML = '<p class="text-xs font-mono text-slate-500 text-center py-4">Loading reviews...</p>';
 
       if (unsubscribeReviews) unsubscribeReviews();
@@ -363,7 +542,7 @@ import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.
       const q = query(reviewsRef, orderBy("createdAt", "desc"));
 
       unsubscribeReviews = onSnapshot(q, (snapshot) => {
-        listEl.innerHTML = '';
+        listEl.innerHTML = "";
         if (snapshot.empty) {
           avgEl.innerHTML = '<span class="text-slate-400 text-xs font-mono">No ratings yet - be the first!</span>';
           listEl.innerHTML = '<p class="text-xs font-mono text-slate-500 text-center py-6">No reviews posted for this build yet.</p>';
@@ -379,19 +558,22 @@ import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.
           count++;
 
           const starsHtml = Array.from({ length: 5 }, (_, i) =>
-            `<i class="fa-solid fa-star text-[11px] ${i < r.rating ? 'text-amber-400' : 'text-slate-700'}"></i>`
-          ).join('');
+            `<i class="fa-solid fa-star text-[11px] ${i < r.rating ? "text-amber-400" : "text-slate-700"}"></i>`
+          ).join("");
 
-          const dateStr = r.createdAt ? new Date(r.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-          const item = document.createElement('div');
+          const dateStr = r.createdAt
+            ? new Date(r.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+            : "";
+
+          const item = document.createElement("div");
           item.className = "bg-slate-950/80 border border-slate-800/80 rounded-xl p-3.5";
           item.innerHTML = `
             <div class="flex items-center justify-between mb-1.5">
               <div class="flex items-center gap-2">
                 <div class="w-6 h-6 rounded-full bg-cyan-500/20 border border-cyan-500/40 flex items-center justify-center text-[11px] font-orbitron font-bold text-cyan-400">
-                  ${escapeHtml(r.name || 'A').charAt(0).toUpperCase()}
+                  ${escapeHtml(r.name || "A").charAt(0).toUpperCase()}
                 </div>
-                <span class="text-xs font-bold text-white">${escapeHtml(r.name || 'Anonymous Maker')}</span>
+                <span class="text-xs font-bold text-white">${escapeHtml(r.name || "Anonymous Maker")}</span>
               </div>
               <span class="text-[10px] font-mono text-slate-500">${dateStr}</span>
             </div>
@@ -407,13 +589,13 @@ import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.
           <div class="flex items-center gap-0.5 text-amber-400 text-xs">
             <i class="fa-solid fa-star"></i>
           </div>
-          <span class="text-xs font-mono text-slate-400">(${count} ${count === 1 ? 'review' : 'reviews'})</span>
+          <span class="text-xs font-mono text-slate-400">(${count} ${count === 1 ? "review" : "reviews"})</span>
         `;
       });
     };
 
     window.closeReviewModal = function() {
-      document.getElementById('review-modal').classList.add('hidden');
+      document.getElementById("review-modal").classList.add("hidden");
       if (unsubscribeReviews) {
         unsubscribeReviews();
         unsubscribeReviews = null;
@@ -424,28 +606,29 @@ import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.
     window.submitReview = async function(e) {
       e.preventDefault();
       if (!db || !currentReviewProjectId) return;
-      const nameInput = document.getElementById('reviewer-name').value.trim();
-      const commentInput = document.getElementById('reviewer-comment').value.trim();
-      const warningEl = document.getElementById('profanity-warning');
+
+      const nameInput = document.getElementById("reviewer-name").value.trim();
+      const commentInput = document.getElementById("reviewer-comment").value.trim();
+      const warningEl = document.getElementById("profanity-warning");
 
       if (containsBadWord(nameInput) || containsBadWord(commentInput)) {
-        warningEl.classList.remove('hidden');
+        warningEl.classList.remove("hidden");
         return;
       }
-      warningEl.classList.add('hidden');
+      warningEl.classList.add("hidden");
 
-      const submitBtn = document.getElementById('submit-review-btn');
+      const submitBtn = document.getElementById("submit-review-btn");
       submitBtn.disabled = true;
       submitBtn.innerText = "POSTING...";
 
       try {
         await addDoc(collection(db, "projects", currentReviewProjectId, "reviews"), {
-          name: nameInput || "Maker",
+          name: nameInput || currentUser?.username || "Maker",
           rating: selectedStarRating,
           comment: commentInput,
           createdAt: Date.now()
         });
-        document.getElementById('review-form').reset();
+        document.getElementById("reviewer-comment").value = "";
         setRating(5);
       } catch (err) {
         alert("Could not post review.");
@@ -456,20 +639,20 @@ import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.
     };
 
     window.checkLiveInput = function() {
-      const nameInput = document.getElementById('reviewer-name').value;
-      const commentInput = document.getElementById('reviewer-comment').value;
-      const warningEl = document.getElementById('profanity-warning');
+      const nameInput = document.getElementById("reviewer-name").value;
+      const commentInput = document.getElementById("reviewer-comment").value;
+      const warningEl = document.getElementById("profanity-warning");
       if (!containsBadWord(nameInput) && !containsBadWord(commentInput)) {
-        warningEl.classList.add('hidden');
+        warningEl.classList.add("hidden");
       }
     };
 
     window.checkSuggestionInput = function() {
-      const nameInput = document.getElementById('suggestion-name').value;
-      const textInput = document.getElementById('suggestion-text').value;
-      const warningEl = document.getElementById('suggestion-warning');
+      const nameInput = document.getElementById("suggestion-name").value;
+      const textInput = document.getElementById("suggestion-text").value;
+      const warningEl = document.getElementById("suggestion-warning");
       if (!containsBadWord(nameInput) && !containsBadWord(textInput)) {
-        warningEl.classList.add('hidden');
+        warningEl.classList.add("hidden");
       }
     };
 
@@ -483,17 +666,19 @@ import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.
 
     // --- LOAD PROJECTS & LIKES ---
     async function loadProjects() {
-      const container = document.getElementById('projects-container');
-      const emptyState = document.getElementById('empty-state');
+      const container = document.getElementById("projects-container");
+      const emptyState = document.getElementById("empty-state");
       if (!container || !db) return;
+
+      const isOwner = currentUser?.isOwner === true;
 
       try {
         const q = query(collection(db, "projects"), orderBy("createdAt", "desc"));
         onSnapshot(q, (snapshot) => {
-          container.innerHTML = '';
+          container.innerHTML = "";
           if (snapshot.empty) {
             container.appendChild(emptyState);
-            emptyState.classList.remove('hidden');
+            emptyState.classList.remove("hidden");
             return;
           }
 
@@ -504,7 +689,7 @@ import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.
             const likesCount = data.likes || 0;
             const dislikesCount = data.dislikes || 0;
 
-            const card = document.createElement('div');
+            const card = document.createElement("div");
             card.className = "glass-card rounded-2xl p-6 flex flex-col justify-between border border-slate-800 hover:border-cyan-500/40 transition-all";
             card.innerHTML = `
               <div>
@@ -514,18 +699,17 @@ import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.
                     <span id="rating-badge-${projectId}" class="px-2 py-0.5 rounded-md text-[11px] font-mono bg-amber-500/10 text-amber-400 border border-amber-500/20 flex items-center gap-1">
                       <i class="fa-solid fa-star text-[10px]"></i> <span>New</span>
                     </span>
-                    ${isOwnerLoggedIn ? `
+                    ${isOwner ? `
                       <button onclick="deleteProject('${projectId}')" title="Delete Build" class="text-xs text-red-400 hover:text-red-300 bg-red-500/10 hover:bg-red-500/20 px-2 py-0.5 rounded border border-red-500/30 transition-all">
                         <i class="fa-solid fa-trash"></i>
                       </button>
-                    ` : ''}
+                    ` : ""}
                   </div>
                 </div>
                 <h3 class="font-orbitron font-bold text-base text-white mb-2">${safeTitle}</h3>
                 <p class="text-xs text-slate-300 mb-6 leading-relaxed">${escapeHtml(data.description)}</p>
               </div>
               <div>
-                <!-- LIKE/DISLIKE BUTTONS -->
                 <div class="flex items-center gap-2 mb-3">
                   <button onclick="voteProject('${projectId}', 'like')" class="flex-1 py-1.5 px-3 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-xs font-mono transition-all flex items-center justify-center gap-1.5">
                     <i class="fa-solid fa-thumbs-up"></i> <span>${likesCount}</span>
@@ -538,7 +722,7 @@ import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.
                   <button onclick="openReviewModal('${projectId}', '${safeTitle.replace(/'/g, "\\'")}')" class="px-3 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 text-xs font-mono transition-all flex items-center gap-1.5">
                     <i class="fa-solid fa-star"></i> REVIEWS
                   </button>
-                  <a href="${data.pdfUrl}" target="_blank" class="px-3 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-400 border border-cyan-500/40 text-xs font-mono transition-all flex items-center gap-1">
+                  <a href="${escapeHtml(data.pdfUrl)}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-400 border border-cyan-500/40 text-xs font-mono transition-all flex items-center gap-1">
                     <i class="fa-solid fa-file-pdf"></i> VIEW PDF
                   </a>
                 </div>
@@ -550,7 +734,7 @@ import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.
               const badge = document.getElementById(`rating-badge-${projectId}`);
               if (!badge) return;
               if (revSnap.empty) {
-                badge.innerHTML = `<i class="fa-solid fa-star text-[10px]"></i> <span>Rate</span>`;
+                badge.innerHTML = '<i class="fa-solid fa-star text-[10px]"></i> <span>Rate</span>';
                 return;
               }
               let sum = 0;
@@ -566,33 +750,40 @@ import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.
     }
 
     async function trackVisitor() {
-      const counterEl = document.getElementById('visitor-count');
+      const counterEl = document.getElementById("visitor-count");
       try {
-        const hasVisited = sessionStorage.getItem('anomus_session_visited');
-        let endpoint = 'https://api.countapi.xyz/get/anomuspro-platform/visits';
+        const hasVisited = sessionStorage.getItem("anomus_session_visited");
+        let endpoint = "https://api.countapi.xyz/get/anomuspro-platform/visits";
         if (!hasVisited) {
-          endpoint = 'https://api.countapi.xyz/hit/anomuspro-platform/visits';
-          sessionStorage.setItem('anomus_session_visited', 'true');
+          endpoint = "https://api.countapi.xyz/hit/anomuspro-platform/visits";
+          sessionStorage.setItem("anomus_session_visited", "true");
         }
         const response = await fetch(endpoint);
         const data = await response.json();
         counterEl.innerText = data.value.toLocaleString();
       } catch (err) {
-        let views = localStorage.getItem('site_views') || 120;
-        if (!sessionStorage.getItem('anomus_session_visited')) {
+        let views = localStorage.getItem("site_views") || 120;
+        if (!sessionStorage.getItem("anomus_session_visited")) {
           views = parseInt(views) + 1;
-          localStorage.setItem('site_views', views);
-          sessionStorage.setItem('anomus_session_visited', 'true');
+          localStorage.setItem("site_views", views);
+          sessionStorage.setItem("anomus_session_visited", "true");
         }
         counterEl.innerText = views.toLocaleString();
       }
     }
 
-    window.addEventListener('DOMContentLoaded', () => {
-      checkWhatsNew();
-      loadProjects();
-      loadSuggestions();
-      trackVisitor();
+    window.addEventListener("DOMContentLoaded", () => {
+      const savedUser = localStorage.getItem("anomus_session_user");
+      if (savedUser) {
+        try {
+          const parsed = JSON.parse(savedUser);
+          if (parsed && parsed.username) {
+            enterPlatform(parsed);
+            return;
+          }
+        } catch (_) {}
+      }
+      showGateView("landing");
     });
   </script>
 
@@ -600,173 +791,260 @@ import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.
     @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;800;900&family=Rajdhani:wght@500;600;700&display=swap');
     body { font-family: 'Rajdhani', sans-serif; background-color: #05070a; color: #e2e8f0; }
     .font-orbitron { font-family: 'Orbitron', sans-serif; }
-    .glass-card { background: rgba(13, 18, 28, 0.7); backdrop-filter: blur(12px); border: 1px solid rgba(6, 182, 212, 0.15); }
+    .glass-card { background: rgba(13, 18, 28, 0.75); backdrop-filter: blur(12px); border: 1px solid rgba(6, 182, 212, 0.18); }
     .modal-backdrop { background: rgba(3, 7, 18, 0.85); backdrop-filter: blur(8px); }
+    .grid-bg {
+      background-image: radial-gradient(rgba(6, 182, 212, 0.12) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
   </style>
 </head>
-<body class="min-h-screen flex flex-col justify-between">
 
-  <!-- WHATS NEW POPUP -->
-  <div id="whats-new-modal" class="fixed inset-0 z-50 modal-backdrop hidden flex items-center justify-center p-4">
-    <div class="glass-card rounded-2xl p-6 max-w-md w-full border border-cyan-500/40 relative shadow-2xl shadow-cyan-500/20">
-      <div class="flex items-center gap-2 mb-2 text-cyan-400 font-mono text-xs">
-        <i class="fa-solid fa-rocket animate-bounce"></i>
-        <span>RELEASE NOTES</span>
-      </div>
-      <h3 class="font-orbitron font-extrabold text-white text-lg mb-4">What's New in v1.3?</h3>
-      <div class="space-y-3 mb-6 text-xs font-mono text-slate-300">
-        <div class="flex items-start gap-2.5 bg-slate-950/60 p-2.5 rounded-xl border border-slate-800">
-          <i class="fa-solid fa-robot text-cyan-400 mt-0.5"></i>
-          <span>Added Anomus Robotics AI Assistant</span>
-        </div>
-        <div class="flex items-start gap-2.5 bg-slate-950/60 p-2.5 rounded-xl border border-slate-800">
-          <i class="fa-solid fa-circle-check text-cyan-400 mt-0.5"></i>
-          <span>Added like button for rating</span>
-        </div>
-        <div class="flex items-start gap-2.5 bg-slate-950/60 p-2.5 rounded-xl border border-slate-800">
-          <i class="fa-solid fa-circle-check text-cyan-400 mt-0.5"></i>
-          <span>Suggestions box & star reviews</span>
-        </div>
-      </div>
-      <button onclick="closeWhatsNew()" class="w-full py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-orbitron font-bold text-xs transition-all shadow-lg shadow-cyan-500/20">
-        UNDERSTOOD
-      </button>
-    </div>
-  </div>
+<body class="min-h-screen flex flex-col justify-between grid-bg">
 
-  <!-- NAVBAR -->
-  <header class="border-b border-slate-800 bg-[#070b12]/80 backdrop-blur-md sticky top-0 z-40">
-    <div class="max-w-7xl mx-auto px-4 h-20 flex items-center justify-between">
-      <div class="flex items-center gap-3">
-        <span class="font-orbitron text-lg font-black tracking-wider text-white">ANOMUS<span class="text-cyan-400">.PRO</span></span>
+  <!-- ==================== FRONT PAGE AUTH GATE ==================== -->
+  <section id="auth-gate" class="min-h-screen flex items-center justify-center p-4">
+    <div class="glass-card rounded-3xl p-8 max-w-md w-full border border-cyan-500/30 shadow-2xl shadow-cyan-500/10">
+      <div class="text-center mb-8">
+        <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 text-2xl mb-4 shadow-lg shadow-cyan-500/10">
+          <i class="fa-solid fa-microchip"></i>
+        </div>
+        <h1 class="font-orbitron text-2xl font-black tracking-wider text-white">
+          ANOMUS<span class="text-cyan-400">.PRO</span>
+        </h1>
+        <p class="text-xs font-mono text-slate-400 mt-1.5">HARDWARE & ROBOTICS ENGINEERING PORTAL</p>
       </div>
 
-      <!-- VISITOR COUNT BADGE -->
-      <div class="flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-mono bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 shadow-lg shadow-cyan-500/10">
-        <i class="fa-solid fa-eye text-cyan-400 animate-pulse"></i>
-        <span>VIEWS: <strong id="visitor-count" class="text-white">...</strong></span>
-      </div>
-
-      <div class="flex items-center gap-3">
-        <div id="role-badge" class="hidden sm:flex px-3 py-1 rounded-full text-xs font-mono bg-slate-800 text-slate-400 border border-slate-700 items-center gap-1.5">
-          <i class="fa-solid fa-user-shield"></i><span>VIEWER MODE</span>
-        </div>
-        <button id="auth-btn" onclick="openAuthModal()" class="px-4 py-2 rounded-lg text-xs font-orbitron font-bold bg-slate-800 text-cyan-400 border border-cyan-500/30 flex items-center gap-2">
-          <i class="fa-solid fa-lock"></i><span>OWNER LOGIN</span>
+      <!-- STEP 1: LANDING BUTTONS (Sign-in on top, Create Account below) -->
+      <div id="gate-landing" class="space-y-3">
+        <button onclick="showGateView('signin')" class="w-full py-3.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-orbitron font-extrabold text-xs tracking-wider transition-all shadow-lg shadow-cyan-500/20 flex items-center justify-center gap-2">
+          <i class="fa-solid fa-right-to-bracket"></i>
+          <span>Sign-in</span>
         </button>
-        <button id="publish-btn" onclick="openPublishModal()" class="hidden px-4 py-2 rounded-lg text-xs font-orbitron font-bold bg-cyan-500 text-slate-950">PUBLISH BUILD</button>
-      </div>
-    </div>
-  </header>
 
-  <!-- MAIN CONTAINER -->
-  <main class="max-w-7xl mx-auto px-4 py-10 flex-grow w-full">
-    <div class="mb-10 text-center max-w-3xl mx-auto">
-      <h1 class="font-orbitron text-3xl font-extrabold text-white mb-3">HARDWARE & ROBOTICS <span class="text-cyan-400">BLUEPRINTS</span></h1>
-    </div>
-
-    <div class="grid grid-cols-1 lg:grid-cols-4 gap-8 items-start">
-      <!-- PROJECTS GRID -->
-      <div id="projects-container" class="lg:col-span-3 grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div id="empty-state" class="col-span-full glass-card rounded-2xl p-12 text-center border-dashed border-slate-800">
-          <h3 class="font-orbitron text-lg font-bold text-white mb-1">NO PUBLISHED BUILDS YET</h3>
-        </div>
+        <button onclick="showGateView('signup')" class="w-full py-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-cyan-400 border border-cyan-500/40 font-orbitron font-bold text-xs tracking-wider transition-all flex items-center justify-center gap-2">
+          <i class="fa-solid fa-user-plus"></i>
+          <span>Create Account</span>
+        </button>
       </div>
 
-      <!-- RIGHT SIDEBAR: SUGGESTIONS BOX -->
-      <aside class="lg:col-span-1 glass-card rounded-2xl p-5 border border-cyan-500/30 sticky top-28">
-        <div class="flex items-center gap-2 mb-3">
-          <i class="fa-solid fa-lightbulb text-cyan-400 text-xs"></i>
-          <h3 class="font-orbitron font-bold text-white text-xs uppercase tracking-wider">PROJECT SUGGESTIONS</h3>
-        </div>
-        <p class="text-[11px] text-slate-400 mb-4 leading-relaxed">Have an idea for a new robot or circuit? Drop your suggestion below for everyone to see!</p>
-
-        <form id="suggestion-form" onsubmit="submitSuggestion(event)" class="space-y-3 mb-5">
-          <input type="text" id="suggestion-name" oninput="checkSuggestionInput()" required maxlength="30" placeholder="Your Name" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-white outline-none focus:border-cyan-500/50" />
-          <textarea id="suggestion-text" oninput="checkSuggestionInput()" required rows="2" maxlength="250" placeholder="Suggest a project..." class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-white outline-none focus:border-cyan-500/50"></textarea>
-          <div id="suggestion-warning" class="hidden bg-red-500/15 border border-red-500/40 text-red-400 rounded-lg px-2.5 py-1.5 text-[10px] font-mono flex items-center gap-1.5">
-            <i class="fa-solid fa-ban"></i>
-            <span>Blocked: Remove inappropriate words.</span>
+      <!-- STEP 2A: SIGN-IN FORM -->
+      <div id="gate-signin-view" class="hidden">
+        <button onclick="showGateView('landing')" class="text-xs font-mono text-slate-400 hover:text-cyan-400 mb-4 inline-flex items-center gap-1.5">
+          <i class="fa-solid fa-arrow-left"></i> Back
+        </button>
+        <h2 class="font-orbitron font-bold text-white text-base mb-4">SIGN IN TO ANOMUS.PRO</h2>
+        <form id="signin-form" onsubmit="handleSignIn(event)" class="space-y-4">
+          <div>
+            <label class="block text-[11px] font-mono text-slate-400 mb-1">USERNAME</label>
+            <input type="text" id="signin-username" required autocomplete="username" placeholder="Enter your username"
+              class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white outline-none focus:border-cyan-500/60" />
           </div>
-          <button id="submit-suggestion-btn" type="submit" class="w-full py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-orbitron font-bold text-xs transition-all">
-            SUBMIT SUGGESTION
+          <div>
+            <label class="block text-[11px] font-mono text-slate-400 mb-1">PASSWORD</label>
+            <input type="password" id="signin-password" required autocomplete="current-password" placeholder="Enter your password"
+              class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white outline-none focus:border-cyan-500/60" />
+          </div>
+          <p id="signin-error" class="hidden text-red-400 text-[11px] font-mono bg-red-500/10 border border-red-500/30 rounded-lg p-2.5"></p>
+          <button id="signin-submit-btn" type="submit" class="w-full py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-orbitron font-extrabold text-xs tracking-wider transition-all">
+            SIGN IN
           </button>
         </form>
+        <p class="text-center text-xs text-slate-400 mt-4">
+          New maker? <button onclick="showGateView('signup')" class="text-cyan-400 hover:underline font-bold">Create Account</button>
+        </p>
+      </div>
 
-        <div class="border-t border-slate-800/80 pt-3">
-          <span class="text-[10px] font-mono text-slate-500 uppercase tracking-wider block mb-2">GLOBAL FEED</span>
-          <div id="suggestions-list" class="space-y-2.5 max-h-[350px] overflow-y-auto pr-1">
-            <p class="text-xs font-mono text-slate-500 text-center py-4">Loading suggestions...</p>
+      <!-- STEP 2B: CREATE ACCOUNT FORM -->
+      <div id="gate-signup-view" class="hidden">
+        <button onclick="showGateView('landing')" class="text-xs font-mono text-slate-400 hover:text-cyan-400 mb-4 inline-flex items-center gap-1.5">
+          <i class="fa-solid fa-arrow-left"></i> Back
+        </button>
+        <h2 class="font-orbitron font-bold text-white text-base mb-1">CREATE ACCOUNT</h2>
+        <p class="text-[11px] font-mono text-slate-400 mb-4">No email required — just pick a unique username & password.</p>
+
+        <form id="signup-form" onsubmit="handleCreateAccount(event)" class="space-y-4">
+          <div>
+            <label class="block text-[11px] font-mono text-slate-400 mb-1">CHOOSE USERNAME</label>
+            <input type="text" id="signup-username" required minlength="3" maxlength="25" placeholder="e.g. Robo_Maker2026"
+              class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white outline-none focus:border-cyan-500/60" />
+            <div class="mt-1.5 bg-cyan-500/10 border border-cyan-500/25 rounded-lg px-2.5 py-1.5 text-[11px] font-mono text-cyan-300 flex items-center gap-1.5">
+              <i class="fa-solid fa-circle-info text-cyan-400"></i>
+              <span>Rule: Use only <strong>letters (A-Z)</strong>, <strong>numbers (0-9)</strong>, and <strong>underscore (_)</strong>.</span>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-mono text-slate-400 mb-1">CREATE PASSWORD</label>
+            <input type="password" id="signup-password" required minlength="4" placeholder="Enter a password"
+              class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white outline-none focus:border-cyan-500/60" />
+          </div>
+
+          <p id="signup-error" class="hidden text-red-400 text-[11px] font-mono bg-red-500/10 border border-red-500/30 rounded-lg p-2.5"></p>
+
+          <button id="signup-submit-btn" type="submit" class="w-full py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-orbitron font-extrabold text-xs tracking-wider transition-all">
+            CREATE ACCOUNT & ENTER
+          </button>
+        </form>
+        <p class="text-center text-xs text-slate-400 mt-4">
+          Already have an account? <button onclick="showGateView('signin')" class="text-cyan-400 hover:underline font-bold">Sign-in</button>
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== MAIN PLATFORM SHELL ==================== -->
+  <div id="app-shell" class="hidden min-h-screen flex flex-col justify-between">
+
+    <!-- WHATS NEW POPUP -->
+    <div id="whats-new-modal" class="fixed inset-0 z-50 modal-backdrop hidden flex items-center justify-center p-4">
+      <div class="glass-card rounded-2xl p-6 max-w-md w-full border border-cyan-500/40 relative shadow-2xl shadow-cyan-500/20">
+        <div class="flex items-center gap-2 mb-2 text-cyan-400 font-mono text-xs">
+          <i class="fa-solid fa-rocket animate-bounce"></i>
+          <span>RELEASE NOTES</span>
+        </div>
+        <h3 class="font-orbitron font-extrabold text-white text-lg mb-4">What's New in v1.4?</h3>
+        <div class="space-y-3 mb-6 text-xs font-mono text-slate-300">
+          <div class="flex items-start gap-2.5 bg-slate-950/60 p-2.5 rounded-xl border border-slate-800">
+            <i class="fa-solid fa-user-lock text-cyan-400 mt-0.5"></i>
+            <span>Added Maker Accounts (Username & Password sign-in)</span>
+          </div>
+          <div class="flex items-start gap-2.5 bg-slate-950/60 p-2.5 rounded-xl border border-slate-800">
+            <i class="fa-solid fa-robot text-cyan-400 mt-0.5"></i>
+            <span>Anomus Robotics AI Assistant</span>
+          </div>
+          <div class="flex items-start gap-2.5 bg-slate-950/60 p-2.5 rounded-xl border border-slate-800">
+            <i class="fa-solid fa-circle-check text-cyan-400 mt-0.5"></i>
+            <span>Likes, star reviews & project suggestions box</span>
           </div>
         </div>
-      </aside>
-    </div>
-  </main>
-
-  <!-- FLOATING ANOMUS ROBOTICS AI WIDGET -->
-  <div class="fixed bottom-5 right-5 z-50 flex flex-col items-end">
-    <!-- Chat Window -->
-    <div id="anomus-ai-panel" class="hidden mb-3 w-80 sm:w-96 glass-card rounded-2xl border border-cyan-500/40 shadow-2xl shadow-cyan-500/20 overflow-hidden bg-[#090d16]/95">
-      <div class="bg-slate-950/90 border-b border-slate-800 px-4 py-3 flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-          <span class="font-orbitron font-bold text-xs text-white tracking-wider">ANOMUS <span class="text-cyan-400">AI</span></span>
-        </div>
-        <button onclick="toggleAnomusChat()" class="text-slate-400 hover:text-white text-xs">
-          <i class="fa-solid fa-xmark"></i>
+        <button onclick="closeWhatsNew()" class="w-full py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-orbitron font-bold text-xs transition-all shadow-lg shadow-cyan-500/20">
+          UNDERSTOOD
         </button>
       </div>
+    </div>
 
-      <div id="anomus-log" class="h-72 overflow-y-auto p-3.5 space-y-2.5">
-        <div class="bg-slate-950/90 border border-slate-800 text-slate-200 rounded-xl p-2.5 mr-4">
-          <div class="text-[10px] font-mono text-emerald-400 font-bold mb-1 uppercase">ANOMUS</div>
-          <div class="text-xs leading-relaxed">SYSTEM ONLINE. Query parameters restricted to robotics, automation, circuitry, and hardware engineering.</div>
+    <!-- NAVBAR -->
+    <header class="border-b border-slate-800 bg-[#070b12]/80 backdrop-blur-md sticky top-0 z-40">
+      <div class="max-w-7xl mx-auto px-4 h-20 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <span class="font-orbitron text-lg font-black tracking-wider text-white">ANOMUS<span class="text-cyan-400">.PRO</span></span>
+        </div>
+
+        <!-- VISITOR COUNT BADGE -->
+        <div class="flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-mono bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 shadow-lg shadow-cyan-500/10">
+          <i class="fa-solid fa-eye text-cyan-400 animate-pulse"></i>
+          <span>VIEWS: <strong id="visitor-count" class="text-white">...</strong></span>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <div id="role-badge" class="hidden sm:flex px-3 py-1 rounded-full text-xs font-mono bg-slate-800 text-slate-400 border border-slate-700 items-center gap-1.5">
+            <i class="fa-solid fa-user-astronaut"></i><span>MEMBER</span>
+          </div>
+
+          <button id="publish-btn" onclick="openPublishModal()" class="hidden px-4 py-2 rounded-lg text-xs font-orbitron font-bold bg-cyan-500 hover:bg-cyan-400 text-slate-950 transition-all">
+            PUBLISH BUILD
+          </button>
+
+          <button onclick="logoutUser()" class="px-3 py-2 rounded-lg text-xs font-orbitron font-bold bg-slate-900 text-slate-300 hover:text-white border border-slate-700 transition-all flex items-center gap-1.5">
+            <i class="fa-solid fa-right-from-bracket"></i><span>LOGOUT</span>
+          </button>
         </div>
       </div>
+    </header>
 
-      <form onsubmit="sendToAnomus(event)" class="p-3 border-t border-slate-800 bg-slate-950/80 flex gap-2">
-        <input id="anomus-input" type="text" placeholder="Ask a robotics question..." class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white outline-none focus:border-cyan-500" />
-        <button id="anomus-send" type="submit" class="px-3.5 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition-all">
-          <i class="fa-solid fa-paper-plane"></i>
-        </button>
-      </form>
-    </div>
-
-    <!-- Floating Trigger Button -->
-    <button onclick="toggleAnomusChat()" class="px-4 py-3 rounded-full bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-orbitron font-extrabold text-xs tracking-wider shadow-lg shadow-cyan-500/30 flex items-center gap-2 transition-transform hover:scale-105">
-      <i class="fa-solid fa-robot text-base"></i>
-      <span>ASK ANOMUS</span>
-    </button>
-  </div>
-
-  <!-- FOOTER -->
-  <footer class="border-t border-slate-800 bg-[#070b12]/80 backdrop-blur-md py-8 mt-12">
-    <div class="max-w-7xl mx-auto px-4 flex flex-col md:flex-row items-center justify-between gap-6 text-center md:text-left">
-      <div class="flex items-center gap-4">
-        <img src="Anomus Pro.png" alt="ANOMUS PRO Logo" class="h-16 w-auto object-contain rounded-lg border border-cyan-500/30 shadow-lg shadow-cyan-500/10" />
-        <div>
-          <h4 class="font-orbitron text-sm font-bold text-white">ANOMUS<span class="text-cyan-400">.PRO</span></h4>
-          <p class="text-xs font-mono text-slate-500">ANOMUS PRO &copy; 2026. ALL RIGHTS RESERVED.</p>
-        </div>
+    <!-- MAIN CONTAINER -->
+    <main class="max-w-7xl mx-auto px-4 py-10 flex-grow w-full">
+      <div class="mb-10 text-center max-w-3xl mx-auto">
+        <h1 class="font-orbitron text-3xl font-extrabold text-white mb-3">HARDWARE & ROBOTICS <span class="text-cyan-400">BLUEPRINTS</span></h1>
       </div>
-      <a href="https://www.youtube.com/@anomuspro" target="_blank" rel="noopener noreferrer" class="px-5 py-2.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 text-xs font-orbitron font-bold transition-all flex items-center gap-2.5 shadow-lg shadow-red-500/10">
-        <i class="fa-brands fa-youtube text-base"></i> FOLLOW US ON YOUTUBE
-      </a>
-    </div>
-  </footer>
 
-  <!-- AUTH MODAL -->
-  <div id="auth-modal" class="fixed inset-0 z-50 modal-backdrop hidden flex items-center justify-center p-4">
-    <div class="glass-card rounded-2xl p-6 max-w-md w-full border border-cyan-500/30 relative">
-      <button onclick="closeAuthModal()" class="absolute top-4 right-4 text-slate-400 hover:text-white text-sm"><i class="fa-solid fa-xmark"></i></button>
-      <h3 class="font-orbitron font-bold text-white text-sm mb-4">OWNER ACCESS VERIFICATION</h3>
-      <input type="password" id="passcode-input" placeholder="Enter owner passcode" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs text-white mb-2 outline-none focus:border-cyan-500/50" />
-      <p id="auth-error" class="text-red-400 text-[11px] font-mono hidden mb-3">Invalid passcode.</p>
-      <button onclick="verifyPasscode()" class="w-full py-2.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-orbitron font-bold text-xs transition-all">VERIFY</button>
+      <div class="grid grid-cols-1 lg:grid-cols-4 gap-8 items-start">
+        <!-- PROJECTS GRID -->
+        <div id="projects-container" class="lg:col-span-3 grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div id="empty-state" class="col-span-full glass-card rounded-2xl p-12 text-center border-dashed border-slate-800">
+            <h3 class="font-orbitron text-lg font-bold text-white mb-1">NO PUBLISHED BUILDS YET</h3>
+          </div>
+        </div>
+
+        <!-- RIGHT SIDEBAR: SUGGESTIONS BOX -->
+        <aside class="lg:col-span-1 glass-card rounded-2xl p-5 border border-cyan-500/30 sticky top-28">
+          <div class="flex items-center gap-2 mb-3">
+            <i class="fa-solid fa-lightbulb text-cyan-400 text-xs"></i>
+            <h3 class="font-orbitron font-bold text-white text-xs uppercase tracking-wider">PROJECT SUGGESTIONS</h3>
+          </div>
+          <p class="text-[11px] text-slate-400 mb-4 leading-relaxed">Have an idea for a new robot or circuit? Drop your suggestion below for everyone to see!</p>
+          <form id="suggestion-form" onsubmit="submitSuggestion(event)" class="space-y-3 mb-5">
+            <input type="text" id="suggestion-name" oninput="checkSuggestionInput()" required maxlength="30" placeholder="Your Username" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-white outline-none focus:border-cyan-500/50" />
+            <textarea id="suggestion-text" oninput="checkSuggestionInput()" required rows="2" maxlength="250" placeholder="Suggest a project..." class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-white outline-none focus:border-cyan-500/50"></textarea>
+            <div id="suggestion-warning" class="hidden bg-red-500/15 border border-red-500/40 text-red-400 rounded-lg px-2.5 py-1.5 text-[10px] font-mono flex items-center gap-1.5">
+              <i class="fa-solid fa-ban"></i>
+              <span>Blocked: Remove inappropriate words.</span>
+            </div>
+            <button id="submit-suggestion-btn" type="submit" class="w-full py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-orbitron font-bold text-xs transition-all">
+              SUBMIT SUGGESTION
+            </button>
+          </form>
+          <div class="border-t border-slate-800/80 pt-3">
+            <span class="text-[10px] font-mono text-slate-500 uppercase tracking-wider block mb-2">GLOBAL FEED</span>
+            <div id="suggestions-list" class="space-y-2.5 max-h-[350px] overflow-y-auto pr-1">
+              <p class="text-xs font-mono text-slate-500 text-center py-4">Loading suggestions...</p>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </main>
+
+    <!-- FLOATING ANOMUS ROBOTICS AI WIDGET -->
+    <div class="fixed bottom-5 right-5 z-50 flex flex-col items-end">
+      <div id="anomus-ai-panel" class="hidden mb-3 w-80 sm:w-96 glass-card rounded-2xl border border-cyan-500/40 shadow-2xl shadow-cyan-500/20 overflow-hidden bg-[#090d16]/95">
+        <div class="bg-slate-950/90 border-b border-slate-800 px-4 py-3 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span class="font-orbitron font-bold text-xs text-white tracking-wider">ANOMUS <span class="text-cyan-400">AI</span></span>
+          </div>
+          <button onclick="toggleAnomusChat()" class="text-slate-400 hover:text-white text-xs">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+        <div id="anomus-log" class="h-72 overflow-y-auto p-3.5 space-y-2.5">
+          <div class="bg-slate-950/90 border border-slate-800 text-slate-200 rounded-xl p-2.5 mr-4">
+            <div class="text-[10px] font-mono text-emerald-400 font-bold mb-1 uppercase">ANOMUS</div>
+            <div class="text-xs leading-relaxed">SYSTEM ONLINE. Query parameters restricted to robotics, automation, circuitry, and hardware engineering.</div>
+          </div>
+        </div>
+        <form onsubmit="sendToAnomus(event)" class="p-3 border-t border-slate-800 bg-slate-950/80 flex gap-2">
+          <input id="anomus-input" type="text" placeholder="Ask a robotics question..." class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white outline-none focus:border-cyan-500" />
+          <button id="anomus-send" type="submit" class="px-3.5 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition-all">
+            <i class="fa-solid fa-paper-plane"></i>
+          </button>
+        </form>
+      </div>
+
+      <button onclick="toggleAnomusChat()" class="px-4 py-3 rounded-full bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-orbitron font-extrabold text-xs tracking-wider shadow-lg shadow-cyan-500/30 flex items-center gap-2 transition-transform hover:scale-105">
+        <i class="fa-solid fa-robot text-base"></i>
+        <span>ASK ANOMUS</span>
+      </button>
     </div>
+
+    <!-- FOOTER -->
+    <footer class="border-t border-slate-800 bg-[#070b12]/80 backdrop-blur-md py-8 mt-12">
+      <div class="max-w-7xl mx-auto px-4 flex flex-col md:flex-row items-center justify-between gap-6 text-center md:text-left">
+        <div class="flex items-center gap-4">
+          <img src="Anomus Pro.png" alt="ANOMUS PRO Logo" class="h-16 w-auto object-contain rounded-lg border border-cyan-500/30 shadow-lg shadow-cyan-500/10" />
+          <div>
+            <h4 class="font-orbitron text-sm font-bold text-white">ANOMUS<span class="text-cyan-400">.PRO</span></h4>
+            <p class="text-xs font-mono text-slate-500">ANOMUS PRO &copy; 2026. ALL RIGHTS RESERVED.</p>
+          </div>
+        </div>
+        <a href="https://www.youtube.com/@anomuspro" target="_blank" rel="noopener noreferrer" class="px-5 py-2.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 text-xs font-orbitron font-bold transition-all flex items-center gap-2.5 shadow-lg shadow-red-500/10">
+          <i class="fa-brands fa-youtube text-base"></i> FOLLOW US ON YOUTUBE
+        </a>
+      </div>
+    </footer>
   </div>
 
-  <!-- PUBLISH MODAL -->
+  <!-- PUBLISH MODAL (OWNER ONLY) -->
   <div id="publish-modal" class="fixed inset-0 z-50 modal-backdrop hidden flex items-center justify-center p-4">
     <div class="glass-card rounded-2xl p-6 max-w-xl w-full border border-cyan-500/30 relative">
       <button onclick="closePublishModal()" class="absolute top-4 right-4 text-slate-400 hover:text-white text-sm"><i class="fa-solid fa-xmark"></i></button>
@@ -794,7 +1072,6 @@ import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.
         <h3 id="review-project-title" class="font-orbitron font-bold text-white text-base mt-0.5">Project Title</h3>
         <div id="modal-avg-rating" class="flex items-center gap-2 mt-2"></div>
       </div>
-
       <form id="review-form" onsubmit="submitReview(event)" class="bg-slate-900/70 border border-slate-800 rounded-xl p-4 mb-4 space-y-3">
         <div class="flex items-center justify-between">
           <span class="text-xs font-mono text-slate-400">YOUR RATING:</span>
@@ -806,7 +1083,7 @@ import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.
             <button type="button" onclick="setRating(5)" class="text-amber-400 hover:scale-110 transition-transform"><i class="fa-solid fa-star"></i></button>
           </div>
         </div>
-        <input type="text" id="reviewer-name" oninput="checkLiveInput()" required maxlength="30" placeholder="Your Name" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-white outline-none focus:border-cyan-500/50" />
+        <input type="text" id="reviewer-name" oninput="checkLiveInput()" required maxlength="30" placeholder="Your Username" class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-white outline-none focus:border-cyan-500/50" />
         <textarea id="reviewer-comment" oninput="checkLiveInput()" required rows="2" maxlength="300" placeholder="Share your experience..." class="w-full bg-slate-950 border border-slate-800 rounded-lg p-2.5 text-xs text-white outline-none focus:border-cyan-500/50"></textarea>
         <div id="profanity-warning" class="hidden bg-red-500/15 border border-red-500/40 text-red-400 rounded-lg px-3 py-2 text-[11px] font-mono flex items-center gap-2">
           <i class="fa-solid fa-ban"></i>
@@ -816,7 +1093,6 @@ import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.
           POST REVIEW
         </button>
       </form>
-
       <div id="reviews-list" class="overflow-y-auto space-y-2.5 pr-1 flex-grow"></div>
     </div>
   </div>
