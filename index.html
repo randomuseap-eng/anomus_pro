@@ -24,7 +24,6 @@
   <!-- STANDARD SCRIPT: UI switching & validation -->
   <script>
     const OWNER_USERNAME = "Anomus_the_Owner2026";
-    const OWNER_PASSWORD = "anomus pro 2026";
     const USERNAME_REGEX = /^[a-zA-Z0-9_]+$/;
     const BANNED_WORDS = [
       "fuck", "shit", "bitch", "asshole", "bastard", "dick", "pussy",
@@ -98,7 +97,14 @@
       if (window.initCloudData) window.initCloudData();
     }
 
-    function logoutUser() {
+    async function logoutUser() {
+      if (window.currentUser?.isOwner && window.cloudSignOutOwner) {
+        try {
+          await window.cloudSignOutOwner();
+        } catch (e) {
+          console.warn("Owner sign-out warning:", e);
+        }
+      }
       window.currentUser = null;
       localStorage.removeItem("anomus_session_user");
       document.getElementById("app-shell").classList.add("hidden");
@@ -116,8 +122,24 @@
       const btn = document.getElementById("signin-submit-btn");
       errEl.classList.add("hidden");
 
-      if (username === OWNER_USERNAME && password === OWNER_PASSWORD) {
-        enterPlatform({ username: OWNER_USERNAME, isOwner: true });
+      if (username === OWNER_USERNAME) {
+        if (!window.cloudSignInOwner) {
+          errEl.innerText = "Authentication service not ready yet. Please refresh and try again.";
+          errEl.classList.remove("hidden");
+          return;
+        }
+        btn.disabled = true;
+        btn.innerText = "Verifying owner...";
+        try {
+          await window.cloudSignInOwner(password);
+          enterPlatform({ username: OWNER_USERNAME, isOwner: true });
+        } catch (err) {
+          errEl.innerText = "Invalid owner password.";
+          errEl.classList.remove("hidden");
+        } finally {
+          btn.disabled = false;
+          btn.innerText = "Sign in";
+        }
         return;
       }
 
@@ -309,6 +331,7 @@
   <!-- FIREBASE CLOUD MODULE -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
+    import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
     import {
       getFirestore, collection, addDoc, deleteDoc, doc, setDoc, getDoc,
       updateDoc, increment, onSnapshot, query, orderBy
@@ -317,14 +340,18 @@
     import { getAI, getGenerativeModel, GoogleAIBackend } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-ai.js";
 
     const firebaseConfig = {
-      apiKey: "AIzaSyATUCQJiQS0Juo1U86eFj4pjuT_P95iTUc",
+      apiKey: "AlzaSyATUCQJiQS0Juo1U86eFj4pjuT_P95iTUc",
       authDomain: "anomus-pro.firebaseapp.com",
       projectId: "anomus-pro",
       storageBucket: "anomus-pro.appspot.com",
       appId: "1:573201820218:web:b110e43cebf7a084c82303"
     };
 
+    // Replace with the email user you created in Firebase Console -> Authentication -> Users
+    const OWNER_EMAIL = "owner@anomuspro.com";
+
     const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
     const db = getFirestore(app);
 
     try {
@@ -335,6 +362,20 @@
     } catch (e) {
       console.warn("App Check init warning:", e);
     }
+
+    window.cloudSignInOwner = async function(password) {
+      await signInWithEmailAndPassword(auth, OWNER_EMAIL, password);
+    };
+
+    window.cloudSignOutOwner = async function() {
+      await signOut(auth);
+    };
+
+    onAuthStateChanged(auth, (firebaseUser) => {
+      if (firebaseUser && window.currentUser?.isOwner) {
+        updateRoleUI();
+      }
+    });
 
     let anomusChat = null;
     try {
@@ -450,7 +491,7 @@
 
     window.handlePublish = async function(e) {
       e.preventDefault();
-      if (!window.currentUser?.isOwner) return alert("Unauthorized.");
+      if (!window.currentUser?.isOwner || !auth.currentUser) return alert("Unauthorized.");
       const title = document.getElementById("build-title").value;
       const category = document.getElementById("build-category").value;
       const description = document.getElementById("build-description").value;
@@ -472,7 +513,7 @@
     };
 
     window.deleteProject = async function(id) {
-      if (!window.currentUser?.isOwner) return;
+      if (!window.currentUser?.isOwner || !auth.currentUser) return;
       if (confirm("Are you sure you want to delete this build?")) {
         try {
           await deleteDoc(doc(db, "projects", id));
